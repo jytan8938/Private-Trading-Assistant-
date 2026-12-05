@@ -668,11 +668,19 @@ $("sres").onclick = e => {
 const nv = v => v == null ? NaN : +v;
 async function runMoomoo(){
   scrStat("Asking Moomoo OpenD (this can take a minute)…");
-  let j;
+  const base = BRIDGE.replace(/\/$/, "");
+  let j, stopSent = false;
   try{
-    const r = await fetch(BRIDGE.replace(/\/$/, "") + "/screen", {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({filters:FILTERS})});
-    j = await r.json();
-  }catch(e){ throw new Error("Cannot reach the bridge at " + BRIDGE + ". Is moomoo_bridge.py running?"); }
+    const r = await (await fetch(base + "/screen", {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({filters:FILTERS})})).json();
+    if(r.error) throw new Error(r.error);
+    for(;;){   /* the bridge works in the background; ask for progress every 2 seconds */
+      await sleep(2000);
+      if(abortScan && !stopSent){ stopSent = true; fetch(base + "/cancel?id=" + r.job, {method:"POST"}).catch(() => {}); }
+      const st = await (await fetch(base + "/job?id=" + r.job)).json();
+      if(st.state === "running"){ scrStat((st.progress || "Asking Moomoo OpenD…") + (abortScan ? " (stopping…)" : "")); continue; }
+      j = st; break;
+    }
+  }catch(e){ throw new Error(e instanceof TypeError ? "Cannot reach the bridge at " + BRIDGE + ". Is moomoo_bridge.py running?" : e.message); }
   if(j.error) throw new Error(j.error);
   let pool = j.rows.filter(q => SYM_OK.test(q.sym)).map(q => ({sym:q.sym, price:nv(q.price), pct:nv(q.pct), vol:nv(q.vol), rsi:nv(q.rsi)}));
   /* Moomoo cannot filter on 52-week highs/lows, so check the remaining stocks with Twelve Data quotes */
