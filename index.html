@@ -17,6 +17,20 @@ button:hover{background:var(--line)}
 #top select:hover{border-color:#434a5c;background-color:#252a37}
 #top select:focus-visible{border-color:var(--accent);outline:none}
 #top select option{background:var(--panel);color:var(--text)}
+#evl{position:absolute;inset:0;z-index:6;pointer-events:none;overflow:hidden}
+#evl .ev{position:absolute;left:0;top:0;width:26px;height:26px;padding:0;border-radius:0;background:none;pointer-events:auto;cursor:pointer;transition:filter .12s;will-change:transform}
+#evl .ev:hover{background:none;filter:brightness(1.35) drop-shadow(0 0 4px #fff3)}
+#evl .ev svg{display:block;pointer-events:none}
+#evcard{position:absolute;z-index:8;width:320px;display:none;background:#141414;border:1px solid #2a2e39;border-left:4px solid #26a69a;border-radius:12px;padding:14px 16px 12px;box-shadow:0 10px 30px #000b}
+#evcard.open{display:block}
+#evcard .hd{display:flex;align-items:center;gap:10px;margin-bottom:10px;font-size:16px;color:#d1d4dc}
+#evcard .hd svg{width:30px;height:30px}
+#evcard .r{display:flex;justify-content:space-between;gap:14px;padding:3px 0;color:#b2b5be;font-size:13px}
+#evcard .r b{font-weight:500;color:#d1d4dc;text-align:right}
+#evcard .r.up b,#evcard .r.up span{color:#26a69a;font-weight:700}
+#evcard .r.dn b,#evcard .r.dn span{color:#ef5350;font-weight:700}
+#evcard .h{margin:10px 0 2px;color:var(--mute);font-size:11px;letter-spacing:.06em}
+#evcard .mute{margin-top:8px;color:var(--mute);font-size:11px}
 #evb{height:28px;padding:0 10px;border:1px solid var(--line);border-radius:6px;font-size:12px;font-weight:700;color:var(--mute)}
 #evb.on{color:#26a69a;border-color:#26a69a55}
 #top select{font-size:12px;font-weight:600;height:28px}
@@ -351,44 +365,105 @@ function centerLast(){   /* the chart finishes laying out after new data arrives
 }
 function afterData(){ if(shownSymbol !== symbol){ restoreDrawings(); shownSymbol = symbol; } centerLast(); hoverIdx = null; renderDW(); refreshEvents(); }
 
-/* ---- Earnings (E), dividend (D) and next-earnings (~E) markers along the bottom of the price chart ---- */
-let EVON = store.get("td_ev") !== "0", EVFAIL = 0, evTok = 0;
-klinecharts.registerOverlay({name:"evMark", totalStep:2, lock:true, needDefaultPointFigure:false, needDefaultXAxisFigure:false, needDefaultYAxisFigure:false,
-  createPointFigures: ({overlay, coordinates, bounding}) => {
-    if(!coordinates.length) return [];
-    const ex = overlay.extendData || {}, k = ex.k, x = coordinates[0].x + (ex.dx || 0), y = bounding.height - 18;
-    const col = k === "D" ? "#2962ff" : k === "~E" ? "#c026d3" : "#26a69a";
-    const txt = {type:"text", ignoreEvent:true, attrs:{x, y, text:k, align:"center", baseline:"middle"}, styles:{color:col, size:11, weight:"bold", family:"Arial"}};
-    if(k === "D") return [{type:"circle", ignoreEvent:true, attrs:{x, y, r:10}, styles:{style:"stroke_fill", color:"#131722", borderColor:col, borderSize:2}}, txt];
-    return [{type:"rect", ignoreEvent:true, attrs:{x:x - 11, y:y - 10, width:22, height:20}, styles:{style:"stroke_fill", color:"#131722", borderColor:col, borderSize:2, borderRadius:5}}, txt];
-  }});
-function evFuture(ds, d, n, last){   /* bars past the newest candle for a date in the future; null when unknown */
+/* ---- Earnings (E), dividend (D) and next-earnings (≈E) markers along the bottom of the price chart ---- */
+let EVON = store.get("td_ev") !== "0", EVFAIL = 0, evTok = 0, EVDATA = [];
+const evl = document.createElement("div"); evl.id = "evl"; $("chartwrap").appendChild(evl);
+const evcard = document.createElement("div"); evcard.id = "evcard"; $("chartwrap").appendChild(evcard);
+const EVSVG = {
+  E: `<svg viewBox="0 0 26 26" width="26" height="26"><path d="M13 2.5 23 8v13a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8Z" fill="#12261f" stroke="#26a69a" stroke-width="2" stroke-linejoin="round"/><text x="13" y="18" text-anchor="middle" font-size="12" font-weight="700" font-family="Arial,sans-serif" fill="#26a69a">E</text></svg>`,
+  D: `<svg viewBox="0 0 26 26" width="26" height="26"><circle cx="13" cy="13" r="10.5" fill="#101a38" stroke="#2962ff" stroke-width="2"/><text x="13" y="17.2" text-anchor="middle" font-size="12" font-weight="700" font-family="Arial,sans-serif" fill="#4d82ff">D</text></svg>`,
+  N: `<svg viewBox="0 0 26 26" width="26" height="26"><rect x="3.5" y="3.5" width="19" height="19" rx="4" fill="#2a1233" stroke="#c026d3" stroke-width="2"/><text x="15" y="17.4" text-anchor="middle" font-size="12" font-weight="700" font-family="Arial,sans-serif" fill="#d946ef">E</text><path d="M1.5 10q1.2-1.3 2.4 0t2.4 0M1.5 14q1.2-1.3 2.4 0t2.4 0" fill="none" stroke="#d946ef" stroke-width="1.2" stroke-linecap="round"/></svg>`
+};
+const MON = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"], DOW = ["Sun","Mon","Tue","Wed","Thu","Fri","Sat"];
+const fdate = ds => { if(!ds) return "–"; const t = new Date(ds + "T00:00:00Z"); return isNaN(t) ? ds : `${DOW[t.getUTCDay()]} ${String(t.getUTCDate()).padStart(2, "0")} ${MON[t.getUTCMonth()]} '${String(t.getUTCFullYear()).slice(2)}`; };
+const nf = (v, d = 3) => v === null || v === undefined || !isFinite(v) ? "–" : (+v).toFixed(d).replace(/\.?0+$/, "");
+const money = v => v === null || v === undefined || !isFinite(v) ? "–" : Math.abs(v) >= 1e9 ? (v / 1e9).toFixed(2).replace(/\.?0+$/, "") + " B" : Math.abs(v) >= 1e6 ? (v / 1e6).toFixed(1).replace(/\.?0+$/, "") + " M" : nf(v, 2);
+const PT = {BEFORE:"before the open", AFTER:"after the close", REGULAR:"during the session"};
+function evFuture(ds, n, last){   /* bars past the newest candle for a date in the future; null when unknown */
   const t = Date.parse(ds + "T00:00:00Z"); if(!isFinite(t) || t <= last) return null;
   if(interval === "1day"){ let c = 0; for(let x = last; x < t; x += 864e5){ const wd = new Date(x + 864e5).getUTCDay(); if(wd !== 0 && wd !== 6) c++; } return c > 0 && c < 260 ? n - 1 + c : null; }
   if(interval === "1week"){ const c = Math.ceil((t - last) / (7 * 864e5)); return c < 60 ? n - 1 + c : null; }
   if(interval === "1month"){ const a = new Date(last), b = new Date(t), c = (b.getUTCFullYear() - a.getUTCFullYear()) * 12 + b.getUTCMonth() - a.getUTCMonth(); return c > 0 && c < 24 ? n - 1 + c : null; }
   return null;   /* intraday charts: no future marker */
 }
+function evLayout(){
+  const d = chart.getDataList(); if(!d.length || !EVDATA.length){ evl.innerHTML = ""; return; }
+  let sz; try{ sz = chart.getSize("candle_pane", "main"); }catch(e){} if(!sz || !isFinite(sz.height)) sz = {left:0, top:0, width:$("chart").clientWidth - 70, height:$("chart").clientHeight * 0.62};
+  const y = sz.top + sz.height - 30, w = sz.width;
+  evl.querySelectorAll(".ev").forEach(el => {
+    const e = EVDATA[+el.dataset.i]; let px;
+    try{ px = chart.convertToPixel(e.pix, {paneId:"candle_pane"}); }catch(x){ px = null; }
+    const x = px && isFinite(px.x) ? px.x + (sz.left || 0) + e.dx : NaN;
+    if(!isFinite(x) || x < 8 || x > w - 8){ el.style.display = "none"; return; }
+    el.style.display = ""; el.style.transform = `translate(${x - 13}px,${y}px)`;
+  });
+}
+let evSig = "";
+(function evLoop(){
+  try{ const d = chart.getDataList(), n = d.length; if(n && EVDATA.length){ const px = chart.convertToPixel({dataIndex:n - 1, value:0}, {paneId:"candle_pane"}), sg = Math.round(px.x) + "|" + chart.getBarSpace().bar + "|" + $("chart").clientWidth + "|" + $("chart").clientHeight + "|" + n; if(sg !== evSig){ evSig = sg; evLayout(); } } }catch(e){}
+  requestAnimationFrame(evLoop);
+})();
+function evRender(){
+  evl.innerHTML = EVDATA.map((e, i) => `<button class="ev" data-i="${i}" aria-label="${e.k === "D" ? "Dividend" : e.k === "N" ? "Next earnings" : "Earnings"} ${e.ds}">${EVSVG[e.k]}</button>`).join("");
+  evSig = ""; evLayout();
+}
+async function evShow(i, anchor){
+  const e = EVDATA[i], sym = symbol; if(!e) return;
+  const tone = e.k === "D" ? "#2962ff" : e.k === "N" ? "#c026d3" : "#26a69a";
+  const head = (ic, t) => `<div class="hd">${EVSVG[ic]}<b>${t}</b></div>`;
+  const place = () => { const r = anchor.getBoundingClientRect(), w = $("chartwrap").getBoundingClientRect();
+    evcard.style.left = Math.max(8, Math.min(r.left - w.left - 20, w.width - 340)) + "px"; evcard.style.bottom = (w.bottom - r.top + 10) + "px"; };
+  evcard.style.borderLeftColor = tone;
+  if(e.k === "D"){
+    evcard.innerHTML = head("D", "Dividends") + `<div class="r"><span>Ex-dividend date</span><b>${fdate(e.ds)}</b></div><div class="r"><span>Amount</span><b>${nf(e.a, 4)}</b></div><div class="r"><span>Payment date</span><b>${fdate(e.pay)}</b></div>`;
+    place(); evcard.classList.add("open"); return;
+  }
+  const fut = e.k === "N";
+  const draw = x => {
+    const eps = fut ? e.eps : x.eps_actual, epsE = fut ? e.eps : x.eps_predict, rev = fut ? null : x.revenue_actual, revE = fut ? e.rev : x.revenue_predict;
+    const sur = (a, b, f) => a === null || a === undefined || b === null || b === undefined || !b ? "–" : `${f(a - b)} (${((a - b) / Math.abs(b) * 100).toFixed(2)}%)`;
+    const period = e.period || (x && x.period_text) || "–", when = PT[e.ptype || (x && x.pub_type)] || "";
+    let h = head(fut ? "N" : "E", "Earnings &amp; Revenue") + `<div class="r"><span>${fut ? "Estimated date" : "Date"}</span><b>${fut ? "≈ " : ""}${fdate(e.ds)}</b></div>` + (when ? `<div class="r"><span>Release</span><b>${when}</b></div>` : "") + `<div class="r"><span>Fiscal period</span><b>${period}</b></div>`;
+    h += `<div class="h">EARNINGS (EPS)</div>`;
+    if(fut) h += `<div class="r"><span>Estimate</span><b>${nf(epsE)}</b></div>`;
+    else{ const up = eps !== null && epsE !== null && eps >= epsE; h += `<div class="r"><span>Reported</span><b>${nf(eps)}</b></div><div class="r"><span>Estimate</span><b>${nf(epsE)}</b></div><div class="r ${up ? "up" : "dn"}"><span>Surprise</span><b>${sur(eps, epsE, v => nf(v))}</b></div>`; }
+    h += `<div class="h">REVENUE</div>`;
+    if(fut) h += `<div class="r"><span>Estimate</span><b>${money(revE)}</b></div>`;
+    else{ const up = rev !== null && revE !== null && rev >= revE; h += `<div class="r"><span>Reported</span><b>${money(rev)}</b></div><div class="r"><span>Estimate</span><b>${money(revE)}</b></div><div class="r ${up ? "up" : "dn"}"><span>Surprise</span><b>${sur(rev, revE, money)}</b></div>`; }
+    if(!fut && eps === null && epsE === null) h += `<div class="mute">Moomoo has no EPS / revenue figures for this date.</div>`;
+    evcard.innerHTML = h; place();
+  };
+  draw({}); evcard.classList.add("open");
+  if(!fut){
+    try{ const x = await (await fetch(`${BRIDGE.replace(/\/+$/, "")}/earning?symbol=${encodeURIComponent(sym)}&date=${e.ds}`)).json();
+      if(!x.error && evcard.classList.contains("open") && EVDATA[i] === e) draw(x); }catch(err){}
+  }
+}
+evl.onclick = e => { const b = e.target.closest(".ev"); if(!b) return; e.stopPropagation(); if(evcard.classList.contains("open") && evcard.dataset.i === b.dataset.i){ evcard.classList.remove("open"); evcard.dataset.i = ""; return; } evcard.dataset.i = b.dataset.i; evShow(+b.dataset.i, b); };
+document.addEventListener("click", e => { if(!e.target.closest("#evcard") && !e.target.closest(".ev")){ evcard.classList.remove("open"); evcard.dataset.i = ""; } });
+document.addEventListener("keydown", e => { if(e.key === "Escape") evcard.classList.remove("open"); });
 async function refreshEvents(){
   const tok = ++evTok, sym = symbol;
-  try{ chart.removeOverlay({groupId:"ev"}); }catch(e){}
+  EVDATA = []; evcard.classList.remove("open"); evl.innerHTML = "";
   if(!EVON || EVFAIL > 2 || !(CSRC === "moomoo" || SRC === "moomoo")) return;
   let j; try{ j = await (await fetch(`${BRIDGE.replace(/\/+$/, "")}/events?symbol=${encodeURIComponent(sym)}`)).json(); }catch(e){ EVFAIL++; return; }
   if(tok !== evTok || sym !== symbol || !j || j.error) return;
   EVFAIL = 0;
   const d = chart.getDataList(); if(!d.length) return;
-  const n = d.length, first = d[0].timestamp, last = d[n - 1].timestamp, seen = {};
-  const put = (k, ds, future) => {
+  const n = d.length, first = d[0].timestamp, last = d[n - 1].timestamp, seen = {}, list = [];
+  const put = (k, ds, extra, future) => {
     const t = Date.parse(ds + "T00:00:00Z"); if(!isFinite(t)) return;
-    const pt = future ? (() => { const i = evFuture(ds, d, n, last); return i === null ? null : {dataIndex:i, value:0}; })()
-                      : (t < first - 864e5 || t > last + 864e5 ? null : {timestamp:t, value:0});
+    let pt = null;
+    if(future){ const i = evFuture(ds, n, last); if(i !== null) pt = {dataIndex:i, value:0}; }
+    else if(t >= first - 864e5 && t <= last + 864e5) pt = {timestamp:t, value:0};
     if(!pt) return;
-    const key = ds, dx = (seen[key] = (seen[key] || 0) + 1) > 1 ? 24 * (seen[key] - 1) : 0;
-    chart.createOverlay({name:"evMark", groupId:"ev", points:[pt], extendData:{k, dx}, lock:true});
+    seen[ds] = (seen[ds] || 0) + 1;
+    list.push(Object.assign({k, ds, pix:pt, dx:(seen[ds] - 1) * 26}, extra));
   };
-  (j.earnings || []).forEach(ds => put("E", ds, false));
-  (j.dividends || []).forEach(x => put("D", x.d, false));
-  if(j.next) put("~E", j.next, true);
+  (j.earnings || []).forEach(x => put("E", x.d, {period:x.period, ptype:x.pt}, false));
+  (j.dividends || []).forEach(x => put("D", x.d, {a:x.a, pay:x.pay}, false));
+  if(j.next) put("N", j.next.d, {period:j.next.period, ptype:j.next.pt, eps:j.next.eps, rev:j.next.rev}, true);
+  EVDATA = list; evRender();
 }
 $("evb").classList.toggle("on", EVON);
 $("evb").onclick = () => { EVON = !EVON; store.set("td_ev", EVON ? "1" : "0"); EVFAIL = 0; $("evb").classList.toggle("on", EVON); refreshEvents(); };
