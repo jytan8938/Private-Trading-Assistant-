@@ -153,6 +153,7 @@ body.nopanel #watch{display:none}
   <button id="star" title="Add to watchlist" aria-label="Add to watchlist">☆</button>
   <div class="sep"></div>
   <div class="tf" id="tf"></div>
+  <select id="csrc" title="Chart data source" aria-label="Chart data source"><option value="td">Chart: Twelve Data</option><option value="moomoo">Chart: Moomoo</option></select>
   <select id="adj" title="Price adjustment" aria-label="Price adjustment"><option value="splits">Splits only</option><option value="all">Dividend adjusted</option></select>
   <div class="sep"></div>
   <button id="ind">Indicators</button>
@@ -443,6 +444,9 @@ function demoData(n=500){
     out.push({timestamp:t+i*864e5,open:o,high:h,low:l,close:c,volume:1e6+Math.random()*2e6});p=c}
   return out;
 }
+let CSRC = store.get("td_csrc") === "moomoo" ? "moomoo" : "td";
+$("csrc").value = CSRC;
+$("csrc").onchange = () => { CSRC = $("csrc").value; store.set("td_csrc", CSRC); load(); };
 let ADJ = store.get("td_adj") === "all" ? "all" : "splits";
 $("adj").value = ADJ;
 $("adj").onchange = () => { ADJ = $("adj").value; store.set("td_adj", ADJ); load(); };
@@ -450,6 +454,18 @@ async function load(){
   status("Loading " + symbol + "…");
   if(shownSymbol !== symbol){ suspend = true; shownSymbol = null; drawn = []; selectedId = null; chart.removeOverlay(); suspend = false; }
   const key = $("key").value.trim();
+  if(CSRC === "moomoo"){
+    try{
+      const base = BRIDGE.replace(/\/+$/, "");
+      const j = await (await fetch(`${base}/kline?symbol=${encodeURIComponent(symbol)}&interval=${interval}&adj=${ADJ}`)).json();
+      if(j.error || !j.values) throw new Error(j.error || "No data returned");
+      if(!j.values.length) throw new Error("Moomoo returned no candles for " + symbol);
+      chart.applyNewData(j.values.map(v => ({timestamp:Date.parse(v.datetime.replace(" ", "T") + "Z"), open:+v.open, high:+v.high, low:+v.low, close:+v.close, volume:+(v.volume || 0)})));
+      exch = "Moomoo"; afterData(); showInfo();
+      status(`${symbol} · ${interval} · Moomoo` + (ADJ === "all" ? " (dividend adjusted)" : " (unadjusted)"));
+    }catch(e){ status("Moomoo chart failed: " + (e instanceof TypeError ? "cannot reach the bridge at " + BRIDGE + " (is moomoo_bridge.py running?)" : e.message)); }
+    return;
+  }
   if(!key && !PROXY_URL){ chart.applyNewData(demoData()); exch = ""; afterData(); showInfo(""); status("Demo data. Enter a Twelve Data key to load real quotes."); return; }
   try{
     const qs = `symbol=${encodeURIComponent(symbol)}&interval=${interval}&outputsize=1000&order=asc&adjust=${ADJ}`;
