@@ -13,6 +13,27 @@ button,input,select{font:inherit;color:inherit}
 button{background:none;border:0;cursor:pointer;border-radius:4px}
 button:hover{background:var(--line)}
 :focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+#top select{appearance:none;-webkit-appearance:none;background:var(--panel) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23787b86' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat right 9px center;border:1px solid var(--line);border-radius:6px;padding:5px 26px 5px 10px;color:var(--text);cursor:pointer;transition:border-color .12s,background-color .12s}
+#top select:hover{border-color:#434a5c;background-color:#252a37}
+#top select:focus-visible{border-color:var(--accent);outline:none}
+#top select option{background:var(--panel);color:var(--text)}
+#top select{font-size:12px;font-weight:600;height:28px}
+#menu .ib{display:flex;align-items:center;border-radius:4px}
+#menu .ib:hover{background:var(--line)}
+#menu .ib button:first-child{flex:1}
+#menu .ib button:hover{background:none}
+#menu .gear{display:none;width:26px;height:26px;padding:0;color:var(--mute);font-size:14px}
+#menu .ib.act .gear{display:block}
+#menu .gear:hover{color:var(--accent)}
+#iset{position:fixed;z-index:30;display:none;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:12px;width:220px;box-shadow:0 8px 24px #0008}
+#iset.open{display:block}
+#iset h4{margin:0 0 8px;font-size:13px}
+#iset label{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:6px 0;color:var(--mute);font-size:12px}
+#iset input{width:80px;background:var(--bg);border:1px solid var(--line);border-radius:4px;padding:4px 6px;text-align:right;color:var(--text)}
+#iset input:focus{border-color:var(--accent);outline:none}
+#iset .acts{display:flex;gap:6px;justify-content:flex-end;margin-top:10px}
+#iset .acts button{padding:5px 12px;border:1px solid var(--line)}
+#iset .acts button.ok{background:var(--accent);border-color:var(--accent);color:#fff}
 #top{grid-area:top;display:flex;align-items:center;gap:6px;padding:0 10px;border-bottom:1px solid var(--line);background:var(--bg)}
 #sym{width:110px;background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:5px 8px;text-transform:uppercase;font-weight:600}
 .tf button{padding:5px 8px;color:var(--mute)}
@@ -559,18 +580,52 @@ $("wadd").onkeydown = e => {
 initQuotes();
 
 /* Indicators */
-$("menu").innerHTML = "<h4>On price chart</h4>" + OVERLAY_IND.map(n=>`<button data-n="${n}" data-o="1">${n}</button>`).join("")
-  + "<h4>Separate panel</h4>" + SUB_IND.map(n=>`<button data-n="${n}">${n}</button>`).join("");
+const ib = (n, o) => `<div class="ib"><button data-n="${n}"${o ? ' data-o="1"' : ""}>${n}</button><button class="gear" data-g="${n}" title="Settings: ${n}" aria-label="${n} settings">⚙</button></div>`;
+$("menu").innerHTML = "<h4>On price chart</h4>" + OVERLAY_IND.map(n => ib(n, 1)).join("")
+  + "<h4>Separate panel</h4>" + SUB_IND.map(n => ib(n, 0)).join("");
+let IPARAMS = {}, IDEF = {}; try{ IPARAMS = JSON.parse(store.get("td_ipar") || "{}"); }catch(e){}
+const PLABEL = {SMA:["Length","Weight"], BOLL:["Length","Multiplier"], MACD:["Fast","Slow","Signal"], KDJ:["K period","K smooth","D smooth"], SAR:["Start","Step","Max"],
+  MA:["MA 1","MA 2","MA 3","MA 4"], EMA:["EMA 1","EMA 2","EMA 3"], RSI:["RSI 1","RSI 2","RSI 3"], VOL:["MA 1","MA 2","MA 3"], BBI:["MA 1","MA 2","MA 3","MA 4"]};
+const iset = document.createElement("div"); iset.id = "iset"; document.body.appendChild(iset);
+function openSet(n, anchor){
+  const ind = activeInd[n] && chart.getIndicatorByPaneId(activeInd[n], n); if(!ind) return;
+  const cur = ind.calcParams || [];
+  if(!cur.length){ iset.innerHTML = `<h4>${n}</h4><div style="color:var(--mute);font-size:12px">This indicator has no settings.</div>`; }
+  else iset.innerHTML = `<h4>${n} settings</h4>` + cur.map((v, i) => `<label>${(PLABEL[n] || [])[i] || "Length " + (i + 1)}<input type="number" step="any" min="0" data-i="${i}" value="${v}"></label>`).join("")
+    + `<div class="acts"><button data-act="reset">Reset</button><button class="ok" data-act="ok">Apply</button></div>`;
+  iset.dataset.n = n;
+  const r = anchor.getBoundingClientRect(); iset.style.top = Math.min(r.top, innerHeight - 260) + "px"; iset.style.left = Math.min(r.right + 6, innerWidth - 236) + "px";
+  iset.classList.add("open");
+}
+function setParams(n, vals){
+  chart.overrideIndicator({name:n, calcParams:vals}, activeInd[n]);
+  if(JSON.stringify(vals) === JSON.stringify(IDEF[n])) delete IPARAMS[n]; else IPARAMS[n] = vals;
+  store.set("td_ipar", JSON.stringify(IPARAMS)); renderDW();
+}
+iset.onclick = e => {
+  e.stopPropagation(); const b = e.target.closest("button[data-act]"); if(!b) return; const n = iset.dataset.n;
+  if(b.dataset.act === "reset") setParams(n, IDEF[n].slice());
+  else{ const vals = [...iset.querySelectorAll("input")].map(x => parseFloat(x.value)); if(vals.some(v => !isFinite(v) || v <= 0)) return; setParams(n, vals); }
+  iset.classList.remove("open");
+};
+iset.onkeydown = e => { if(e.key === "Enter") iset.querySelector(".ok") && iset.querySelector(".ok").click(); };
+document.addEventListener("click", e => { if(!e.target.closest("#iset") && !e.target.closest(".gear")) iset.classList.remove("open"); });
 $("ind").onclick = e => { e.stopPropagation(); $("menu").classList.toggle("open"); };
-document.addEventListener("click", e => { if(!e.target.closest("#menu")) $("menu").classList.remove("open"); });
+document.addEventListener("click", e => { if(!e.target.closest("#menu") && !e.target.closest("#iset")) $("menu").classList.remove("open"); });
 $("menu").onclick = e => {
   const b = e.target.closest("button"); if(!b) return;
+  if(b.dataset.g){ e.stopPropagation(); openSet(b.dataset.g, b); return; }
   const n = b.dataset.n;
-  if(activeInd[n]){ chart.removeIndicator(activeInd[n], n); delete activeInd[n]; b.classList.remove("on"); }
-  else { activeInd[n] = chart.createIndicator(n, b.dataset.o ? true : false, b.dataset.o ? {id:"candle_pane"} : undefined); b.classList.add("on"); }
+  if(activeInd[n]){ chart.removeIndicator(activeInd[n], n); delete activeInd[n]; b.classList.remove("on"); b.parentElement.classList.remove("act"); iset.classList.remove("open"); }
+  else { activeInd[n] = chart.createIndicator(n, b.dataset.o ? true : false, b.dataset.o ? {id:"candle_pane"} : undefined); b.classList.add("on"); b.parentElement.classList.add("act"); initParams(n); }
   renderDW();
 };
-activeInd.VOL = chart.createIndicator("VOL", false); $("menu").querySelector('[data-n="VOL"]').classList.add("on");
+function initParams(n){
+  const ind = chart.getIndicatorByPaneId(activeInd[n], n); if(!ind) return;
+  if(!IDEF[n]) IDEF[n] = (ind.calcParams || []).slice();
+  if(IPARAMS[n]) chart.overrideIndicator({name:n, calcParams:IPARAMS[n]}, activeInd[n]);
+}
+activeInd.VOL = chart.createIndicator("VOL", false); initParams("VOL"); $("menu").querySelector('[data-n="VOL"]').classList.add("on"); $("menu").querySelector('[data-n="VOL"]').parentElement.classList.add("act");
 
 /* Drawing tools, grouped by category */
 const CATS = [
