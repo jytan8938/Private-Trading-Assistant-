@@ -1074,8 +1074,27 @@ $("srun").onclick = runScreen;
 $("sres").onclick = e => {
   const a = e.target.closest("[data-add]");
   if(a){ const s = a.dataset.add; if(!WATCH.includes(s)){ WATCH.push(s); ensureQuote(s); saveWatch(); markWatch(); } return; }
-  const row = e.target.closest(".wrow"); if(row){ symbol = row.dataset.s; $("sym").value = symbol; markWatch(); load(); }
+  const row = e.target.closest(".wrow"); if(row){ symbol = row.dataset.s; $("sym").value = symbol; markWatch(); markScr(); load(); }
 };
+/* ↑ / ↓ steps through the visible list (screener results when that panel is open, otherwise the watchlist) */
+const markScr = () => $("sres").querySelectorAll(".wrow").forEach(r => r.classList.toggle("on", r.dataset.s === symbol));
+let pickT = 0;
+new MutationObserver(() => markScr()).observe($("sres"), {childList:true});
+document.addEventListener("keydown", e => {
+  if((e.key !== "ArrowDown" && e.key !== "ArrowUp") || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
+  if(/^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement.tagName) || document.activeElement.isContentEditable) return;
+  if(document.querySelector("#fdlg.open, #idlg.open, #fdlg[open]")) return;
+  const scr = !$("pscr").hidden && $("sres").querySelector(".wrow");
+  const rows = [...(scr ? $("sres") : $("wl")).querySelectorAll(".wrow")]; if(!rows.length) return;
+  e.preventDefault();
+  const i = rows.findIndex(r => r.dataset.s === symbol), step = e.key === "ArrowDown" ? 1 : -1;
+  const next = rows[i < 0 ? (step > 0 ? 0 : rows.length - 1) : Math.max(0, Math.min(rows.length - 1, i + step))];
+  if(!next || next.dataset.s === symbol) return;
+  symbol = next.dataset.s; $("sym").value = symbol;
+  markWatch(); markScr();
+  const cur = (scr ? $("sres") : $("wl")).querySelector(`.wrow[data-s="${symbol}"]`); if(cur) cur.scrollIntoView({block:"nearest"});
+  clearTimeout(pickT); pickT = setTimeout(load, 160);   /* wait a moment so holding the key doesn't fire a request per row */
+});
 /* ---- Moomoo OpenD (through the local bridge) ---- */
 const nv = v => v == null ? NaN : +v;
 async function runMoomoo(){
