@@ -210,6 +210,7 @@ body.nopanel #watch{display:none}
   <select id="adj" title="Price adjustment" aria-label="Price adjustment"><option value="splits">Splits only</option><option value="all">Dividend adjusted</option></select>
   <div class="sep"></div>
   <button id="ind">Indicators</button>
+  <span id="ver" title="Page build" style="margin-left:auto;color:#434a5c;font-size:11px">build 2026-12-05 f</span>
   <div id="menu"></div>
   <input id="key" placeholder="Twelve Data key" aria-label="Twelve Data API key" type="password">
 </div>
@@ -449,7 +450,7 @@ $("chartwrap").addEventListener("mousemove", e => {
 });
 $("chartwrap").addEventListener("mouseleave", () => { fxl.style.display = "none"; });
 (function evLoop(){
-  try{ const d = chart.getDataList(), n = d.length; if(n){ const px = chart.convertToPixel({dataIndex:n - 1, value:0}, {paneId:"candle_pane"}), sg = Math.round(px.x) + "|" + chart.getBarSpace().bar + "|" + $("chart").clientWidth + "|" + $("chart").clientHeight + "|" + n + "|" + interval; if(sg !== evSig){ evSig = sg; evLayout(); fLayout(); } } }catch(e){}
+  try{ const d = chart.getDataList(), n = d.length; if(n){ const px = chart.convertToPixel({dataIndex:n - 1, value:0}, {paneId:"candle_pane"}), sg = Math.round(px.x) + "|" + chart.getBarSpace().bar + "|" + $("chart").clientWidth + "|" + $("chart").clientHeight + "|" + n + "|" + interval; if(sg !== evSig){ evSig = sg; evLayout(); fLayout(); } } }catch(e){ if(!window.__evErr){ window.__evErr = 1; console.error("timeline/markers:", e); status("Timeline error: " + e.message); } }
   requestAnimationFrame(evLoop);
 })();
 function evRender(){
