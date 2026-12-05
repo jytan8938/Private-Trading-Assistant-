@@ -634,7 +634,7 @@ function renderChips(){
   $("fchips").innerHTML = FILTERS.map((f, i) => `<div class="chip"><span>${chipText(f)}</span><button data-i="${i}" aria-label="Remove filter">✕</button></div>`).join("");
   $("sfilter").textContent = `Filters (${FILTERS.length})`; store.set("td_filters", JSON.stringify(FILTERS));
   const n = uniCount(), rsi = FILTERS.some(f => f.f === "rsi");
-  if(SRC === "moomoo"){ $("fnote").textContent = "Moomoo screens all US stocks on its own servers, with no API credits. Vol is today's volume and Avg vol is the 10-day average. New high / low 52 weeks is not available through Moomoo yet and is ignored."; return; }
+  if(SRC === "moomoo"){ $("fnote").textContent = "Moomoo screens all US stocks on its own servers, with no API credits. Vol is today's volume and Avg vol is the 10-day average. New high / low 52 weeks is checked afterwards with Twelve Data (1 credit per remaining stock) and needs your Twelve Data key."; return; }
   $("fnote").textContent = n === null
     ? `Scanning all US stocks takes thousands of API credits (1 per symbol)${rsi ? ", plus more for RSI" : ""}. The scan is paced by the credits per minute above, and you can stop it at any time.`
     : `Scanning ${n} symbols uses about ${n} API credits${rsi ? ", plus up to " + n + " more for RSI" : ""}, roughly ${Math.ceil(n / PER_MIN)} min at ${PER_MIN} credits/min.`;
@@ -674,8 +674,22 @@ async function runMoomoo(){
     j = await r.json();
   }catch(e){ throw new Error("Cannot reach the bridge at " + BRIDGE + ". Is moomoo_bridge.py running?"); }
   if(j.error) throw new Error(j.error);
-  const pool = j.rows.filter(q => SYM_OK.test(q.sym));
-  scrStat(`${pool.length} match (Moomoo)` + (j.skipped && j.skipped.length ? " · ignored: " + j.skipped.join(", ") : ""));
+  let pool = j.rows.filter(q => SYM_OK.test(q.sym)).map(q => ({sym:q.sym, price:nv(q.price), pct:nv(q.pct), vol:nv(q.vol), rsi:nv(q.rsi)}));
+  /* Moomoo cannot filter on 52-week highs/lows, so check the remaining stocks with Twelve Data quotes */
+  const need52 = FILTERS.filter(f => f.f === "hi52" || f.f === "lo52");
+  let note = "";
+  if(need52.length){
+    if(!hasData()) note = " · ignored: 52-week filter (needs your Twelve Data key)";
+    else if(pool.length > 40 && !confirm(`${pool.length} stocks passed the other filters. Checking the 52-week high/low uses ${pool.length} Twelve Data credits (about ${Math.ceil(pool.length / PER_MIN)} min at ${PER_MIN}/min). Continue?`)) note = " · 52-week filter skipped";
+    else{
+      scrStat(`Checking 52-week highs/lows for ${pool.length} stocks…`);
+      const t = await tdBatch("quote", pool.map(q => q.sym), {}, scrStat);
+      pool = pool.filter(q => { const x = t[q.sym]; if(!x || !x.close) return false; const n = normQuote(x);
+        return need52.every(f => f.f === "hi52" ? n.high >= n.hi52 - 0.005 : n.low <= n.lo52 + 0.005); });
+      note = " · 52-week check via Twelve Data";
+    }
+  }
+  scrStat(`${pool.length} match (Moomoo)` + note);
   $("sres").innerHTML = pool.map(q => { const p = nv(q.pct), r = nv(q.rsi);
     return `<div class="wrow s" data-s="${q.sym}"><span><b>${q.sym}</b></span><span class="${cc(p)}">${fmt(nv(q.price))}</span><span class="${cc(p)}">${pct(p)}</span><span>${big(nv(q.vol))}</span><span>${isFinite(r) ? r.toFixed(1) : "–"}</span><button class="rm" data-add="${q.sym}" title="Add to watchlist" aria-label="Add ${q.sym} to watchlist">＋</button></div>`; }).join("");
 }
