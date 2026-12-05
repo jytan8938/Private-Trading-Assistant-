@@ -634,7 +634,7 @@ function renderChips(){
   $("fchips").innerHTML = FILTERS.map((f, i) => `<div class="chip"><span>${chipText(f)}</span><button data-i="${i}" aria-label="Remove filter">✕</button></div>`).join("");
   $("sfilter").textContent = `Filters (${FILTERS.length})`; store.set("td_filters", JSON.stringify(FILTERS));
   const n = uniCount(), rsi = FILTERS.some(f => f.f === "rsi");
-  if(SRC === "moomoo"){ $("fnote").textContent = "Moomoo screens all US stocks on its own servers, with no API credits. Its volume field is the average daily volume, so Vol and Avg vol both use it."; return; }
+  if(SRC === "moomoo"){ $("fnote").textContent = "Moomoo screens all US stocks on its own servers, with no API credits. Vol is today's volume and Avg vol is the 10-day average. New high / low 52 weeks is not available through Moomoo yet and is ignored."; return; }
   $("fnote").textContent = n === null
     ? `Scanning all US stocks takes thousands of API credits (1 per symbol)${rsi ? ", plus more for RSI" : ""}. The scan is paced by the credits per minute above, and you can stop it at any time.`
     : `Scanning ${n} symbols uses about ${n} API credits${rsi ? ", plus up to " + n + " more for RSI" : ""}, roughly ${Math.ceil(n / PER_MIN)} min at ${PER_MIN} credits/min.`;
@@ -675,7 +675,7 @@ async function runMoomoo(){
   }catch(e){ throw new Error("Cannot reach the bridge at " + BRIDGE + ". Is moomoo_bridge.py running?"); }
   if(j.error) throw new Error(j.error);
   const pool = j.rows.filter(q => SYM_OK.test(q.sym));
-  scrStat(`${pool.length} match (Moomoo)`);
+  scrStat(`${pool.length} match (Moomoo)` + (j.skipped && j.skipped.length ? " · ignored: " + j.skipped.join(", ") : ""));
   $("sres").innerHTML = pool.map(q => { const p = nv(q.pct), r = nv(q.rsi);
     return `<div class="wrow s" data-s="${q.sym}"><span><b>${q.sym}</b></span><span class="${cc(p)}">${fmt(nv(q.price))}</span><span class="${cc(p)}">${pct(p)}</span><span>${big(nv(q.vol))}</span><span>${isFinite(r) ? r.toFixed(1) : "–"}</span><button class="rm" data-add="${q.sym}" title="Add to watchlist" aria-label="Add ${q.sym} to watchlist">＋</button></div>`; }).join("");
 }
