@@ -952,6 +952,145 @@ fly.onclick = e => {
   chart.createOverlay({name:b.dataset.id, ...ovEvents(), ...ovProps(), onDrawEnd:e=>{ cat.classList.remove("on"); drawn.push(e.overlay.id); saveDrawings(); }});
 };
 document.addEventListener("click", e => { if(!e.target.closest("#fly")) closeFly(); });
+/* ---- Floating quick toolbar (draggable) + Measure box ---- */
+(function(){
+  const wrap = $("chartwrap");
+  const css = document.createElement("style");
+  css.textContent = `
+#qtb{position:absolute;z-index:9;display:flex;align-items:center;gap:2px;padding:3px;background:#1e222d;border:1px solid #363a45;border-radius:8px;box-shadow:0 4px 14px #0009;user-select:none;touch-action:none}
+#qtb .grip{width:14px;height:28px;cursor:grab;display:flex;align-items:center;justify-content:center;color:#787b86;font-size:12px;line-height:6px;letter-spacing:-1px}
+#qtb .grip:active{cursor:grabbing}
+#qtb button{width:30px;height:28px;padding:0;background:none;border:0;border-radius:5px;color:#d1d4dc;cursor:pointer;display:flex;align-items:center;justify-content:center}
+#qtb button:hover{background:#2a2e39}
+#qtb button.on{background:#2962ff55;color:#fff}
+#qtb svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+#mcap{position:absolute;inset:0;z-index:7;cursor:crosshair;display:none}
+#mbox{position:absolute;z-index:7;display:none;pointer-events:auto;border:1px solid;box-sizing:border-box}
+#mbox .lbl{position:absolute;left:50%;transform:translateX(-50%);white-space:nowrap;padding:5px 9px;border-radius:5px;color:#fff;font-size:12px;line-height:1.35;text-align:center;pointer-events:none}
+#mbox svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible}`;
+  document.head.appendChild(css);
+
+  const tb = document.createElement("div"); tb.id = "qtb";
+  tb.innerHTML = `<div class="grip" title="Drag to move">⋮⋮</div>
+<button data-q="fib" title="Trend-based Fib extension"><svg viewBox="0 0 24 24"><path d="M3 20 9 9l5 6 7-11"/><path d="M3 4h18M3 12h18" stroke-dasharray="2 3"/></svg></button>
+<button data-q="hline" title="Horizontal line"><svg viewBox="0 0 24 24"><path d="M2 12h20"/><circle cx="12" cy="12" r="2.6" fill="currentColor"/></svg></button>
+<button data-q="measure" title="Measure (click two points; click outside to clear)"><svg viewBox="0 0 24 24"><rect x="4" y="6" width="16" height="12" rx="1.5"/><path d="M12 8v8M8 12h8M12 8l-1.6 1.6M12 8l1.6 1.6M12 16l-1.6-1.6M12 16l1.6-1.6"/></svg></button>`;
+  wrap.appendChild(tb);
+
+  /* position: remembered, clamped inside chart */
+  const clampPos = (x, y) => ({x:Math.max(0, Math.min(wrap.clientWidth - tb.offsetWidth, x)), y:Math.max(0, Math.min(wrap.clientHeight - tb.offsetHeight, y))});
+  const place = (x, y) => { const p = clampPos(x, y); tb.style.left = p.x + "px"; tb.style.top = p.y + "px"; return p; };
+  let sp = null; try{ sp = JSON.parse(localStorage.getItem("td_qtb") || "null"); }catch(e){}
+  place(sp ? sp.x : Math.max(8, wrap.clientWidth / 2 - 60), sp ? sp.y : 12);
+  window.addEventListener("resize", () => place(tb.offsetLeft, tb.offsetTop));
+  let drag = null;
+  tb.querySelector(".grip").addEventListener("pointerdown", e => {
+    drag = {dx:e.clientX - tb.offsetLeft, dy:e.clientY - tb.offsetTop};
+    e.currentTarget.setPointerCapture(e.pointerId); e.preventDefault(); e.stopPropagation();
+  });
+  tb.querySelector(".grip").addEventListener("pointermove", e => { if(drag) place(e.clientX - drag.dx, e.clientY - drag.dy); });
+  const endDrag = () => { if(!drag) return; drag = null; try{ localStorage.setItem("td_qtb", JSON.stringify({x:tb.offsetLeft, y:tb.offsetTop})); }catch(e){} };
+  tb.querySelector(".grip").addEventListener("pointerup", endDrag);
+  tb.querySelector(".grip").addEventListener("pointercancel", endDrag);
+  tb.addEventListener("pointerdown", e => e.stopPropagation());
+
+  /* start a normal drawing tool */
+  const startOverlay = name => {
+    closeFly(); clearOn(); cancelMeasure(); clearMeasure();
+    chart.createOverlay({name, ...ovEvents(), ...ovProps(), onDrawEnd:e => { setOn(null); drawn.push(e.overlay.id); saveDrawings(); }});
+  };
+  const setOn = k => tb.querySelectorAll("button").forEach(b => b.classList.toggle("on", b.dataset.q === k));
+
+  /* ---- measure box ---- */
+  const cap = document.createElement("div"); cap.id = "mcap"; wrap.appendChild(cap);
+  const box = document.createElement("div"); box.id = "mbox";
+  box.innerHTML = `<svg></svg><div class="lbl"></div>`; wrap.appendChild(box);
+  const lbl = box.querySelector(".lbl"), msvg = box.querySelector("svg");
+  let A = null, B = null, step = 0, shown = false, lastSig = "";
+  const rel = e => { const r = $("chart").getBoundingClientRect(); return {x:e.clientX - r.left, y:e.clientY - r.top}; };
+  const toData = p => {
+    const m = mainBox();
+    const x = Math.max(m.left || 0, Math.min((m.left || 0) + m.width, p.x)), y = Math.max(m.top || 0, Math.min((m.top || 0) + m.height, p.y));
+    const r = chart.convertFromPixel([{x, y}], {paneId:"candle_pane"});
+    const d = Array.isArray(r) ? r[0] : r;
+    return d && isFinite(d.value) ? {i:d.dataIndex, v:d.value} : null;
+  };
+  const toPix = d => chart.convertToPixel({dataIndex:d.i, value:d.v}, {paneId:"candle_pane"});
+  function cancelMeasure(){ step = 0; cap.style.display = "none"; if(!shown){ A = B = null; box.style.display = "none"; } setOn(null); }
+  function clearMeasure(){ A = B = null; step = 0; shown = false; box.style.display = "none"; cap.style.display = "none"; lastSig = ""; }
+  function startMeasure(){
+    closeFly(); clearOn(); clearMeasure();
+    cap.style.display = "block"; setOn("measure"); step = 0;
+  }
+  function finish(){
+    step = 0; cap.style.display = "none"; setOn(null);
+    if(!A || !B || (A.i === B.i && A.v === B.v)){ clearMeasure(); return; }
+    shown = true; lastSig = "";
+  }
+  let startPx = null;
+  cap.addEventListener("pointerdown", e => {
+    e.preventDefault(); e.stopPropagation();
+    const p = rel(e), d = toData(p); if(!d) return;
+    if(step === 0){ A = d; B = d; step = 1; startPx = p; box.style.display = "block"; lastSig = ""; }
+    else { B = d; finish(); }
+  });
+  cap.addEventListener("pointermove", e => { if(step === 1){ const d = toData(rel(e)); if(d){ B = d; } } });
+  cap.addEventListener("pointerup", e => {
+    if(step !== 1) return; const p = rel(e);
+    if(startPx && Math.hypot(p.x - startPx.x, p.y - startPx.y) > 8){ const d = toData(p); if(d) B = d; finish(); }
+  });
+  /* click anywhere outside the box clears it */
+  document.addEventListener("pointerdown", e => {
+    if(!shown || step) return;
+    if(e.target.closest && (e.target.closest("#mbox") || e.target.closest("#qtb"))) return;
+    clearMeasure();
+  }, true);
+  document.addEventListener("keydown", e => { if(e.key === "Escape"){ if(step){ clearMeasure(); setOn(null); } } });
+
+  function fmtMeasure(){
+    const L = chart.getDataList(), n = L.length;
+    let i1 = Math.round(A.i), i2 = Math.round(B.i);
+    const lo = Math.min(i1, i2), hi = Math.max(i1, i2), bars = hi - lo;
+    const dv = B.v - A.v, pc = A.v ? dv / A.v * 100 : 0;
+    let vol = 0; for(let k = Math.max(0, lo); k <= Math.min(n - 1, hi); k++) vol += +L[k].volume || 0;
+    let days;
+    const tAt = i => { if(n && i >= 0 && i < n) return L[i].timestamp; if(!n) return null;
+      const per = n > 1 ? (L[n-1].timestamp - L[n-2].timestamp) : 864e5; return i < 0 ? L[0].timestamp + i * per : L[n-1].timestamp + (i - n + 1) * per; };
+    const t1 = tAt(lo), t2 = tAt(hi);
+    days = t1 != null ? Math.round((t2 - t1) / 864e5) : bars;
+    const sg = dv >= 0 ? "+" : "−", ad = Math.abs(dv);
+    const dec = ad >= 100 ? 2 : ad >= 1 ? 2 : 3;
+    const ticks = Math.round(ad / 0.01);
+    return {up:dv >= 0, text:`${sg}${ad.toFixed(dec)} (${sg}${Math.abs(pc).toFixed(2)}%) ${sg}${ticks.toLocaleString("en-US")}<br>${bars} bars, ${days}d<br>Vol ${big(vol).replace(/([KMB])$/, " $1")}`};
+  }
+  function loop(){
+    requestAnimationFrame(loop);
+    if(!A || !B || box.style.display === "none") return;
+    let p1, p2; try{ p1 = toPix(A); p2 = toPix(B); }catch(e){ return; }
+    if(!p1 || !p2 || !isFinite(p1.x) || !isFinite(p2.x)) return;
+    const sig = [A.i, A.v, B.i, B.v, p1.x|0, p1.y|0, p2.x|0, p2.y|0, step].join();
+    if(sig === lastSig) return; lastSig = sig;
+    const x = Math.min(p1.x, p2.x), y = Math.min(p1.y, p2.y), w = Math.abs(p2.x - p1.x), h = Math.abs(p2.y - p1.y);
+    const m = fmtMeasure(), col = m.up ? "41,98,255" : "242,54,69";
+    box.style.cssText = `display:block;left:${x}px;top:${y}px;width:${w}px;height:${h}px;background:rgba(${col},.18);border-color:rgba(${col},.9)`;
+    lbl.innerHTML = m.text; lbl.style.background = `rgba(${col},.95)`;
+    if(m.up){ lbl.style.top = "auto"; lbl.style.bottom = "calc(100% + 6px)"; } else { lbl.style.bottom = "auto"; lbl.style.top = "calc(100% + 6px)"; }
+    const mx = w / 2, my = h / 2, c = `rgb(${col})`, ar = m.up ? 1 : -1;
+    msvg.innerHTML = `<g stroke="${c}" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round">
+<path d="M${mx} ${h - 3}V3M${mx - 5} ${m.up ? 9 : h - 9}L${mx} ${m.up ? 3 : h - 3}L${mx + 5} ${m.up ? 9 : h - 9}"/>
+<path d="M3 ${my}H${w - 3}M${w - 9} ${my - 5}L${w - 3} ${my}L${w - 9} ${my + 5}"/></g>`;
+  }
+  loop();
+
+  tb.addEventListener("click", e => {
+    const b = e.target.closest("button[data-q]"); if(!b) return;
+    const q = b.dataset.q;
+    if(q === "fib") startOverlay("fibExtension");
+    else if(q === "hline") startOverlay("horizontalStraightLine");
+    else startMeasure();
+  });
+})();
+
 document.addEventListener("keydown", e => { if(e.key==="Escape"){ closeFly(); clearOn(); } });
 document.addEventListener("keydown", e => {
   if((e.key==="Delete" || e.key==="Backspace") && selectedId && !/^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement.tagName)){
