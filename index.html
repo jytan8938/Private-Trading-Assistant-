@@ -1,0 +1,698 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Terminal</title>
+<style>
+:root{--bg:#131722;--panel:#1e222d;--line:#2a2e39;--text:#d1d4dc;--mute:#787b86;--up:#26a69a;--down:#ef5350;--accent:#2962ff}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0;background:var(--bg);color:var(--text);font:13px/1.4 -apple-system,"Segoe UI",Roboto,sans-serif}
+body{display:grid;grid-template-rows:46px 1fr;grid-template-columns:48px 1fr 340px 48px;grid-template-areas:"top top top top" "tools chart watch rail"}
+button,input,select{font:inherit;color:inherit}
+button{background:none;border:0;cursor:pointer;border-radius:4px}
+button:hover{background:var(--line)}
+:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+#top{grid-area:top;display:flex;align-items:center;gap:6px;padding:0 10px;border-bottom:1px solid var(--line);background:var(--bg)}
+#sym{width:110px;background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:5px 8px;text-transform:uppercase;font-weight:600}
+.tf button{padding:5px 8px;color:var(--mute)}
+.tf button.on{color:var(--accent);background:var(--panel)}
+.sep{width:1px;height:22px;background:var(--line);margin:0 6px}
+#ind{padding:5px 10px}
+#menu{position:absolute;top:44px;left:340px;z-index:10;background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:8px;display:none;grid-template-columns:repeat(4,1fr);gap:2px;width:420px;max-height:70vh;overflow:auto}
+#menu.open{display:grid}
+#menu button{padding:6px 8px;text-align:left}
+#menu button.on{color:var(--accent);font-weight:600}
+#menu h4{grid-column:1/-1;margin:6px 4px 2px;color:var(--mute);font-weight:500}
+#key{width:130px;background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:5px 8px;margin-left:auto}
+#tools{grid-area:tools;border-right:1px solid var(--line);display:flex;flex-direction:column;align-items:center;gap:2px;padding:6px 0;overflow:auto}
+#tools button{width:36px;height:36px;font-size:15px;color:var(--text)}
+#tools button.on{background:var(--accent)}
+#tools .gap{flex:1;min-height:8px}
+#tools button.cat{position:relative}
+#tools button.cat::after{content:"";position:absolute;right:3px;bottom:3px;border:3px solid transparent;border-right-color:var(--mute);border-bottom-color:var(--mute)}
+#fly{position:fixed;z-index:20;display:none;min-width:210px;background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:6px;box-shadow:0 6px 24px rgba(0,0,0,.4)}
+#fly.open{display:block}
+#fly h4{margin:4px 8px 6px;color:var(--mute);font-weight:500}
+#fly button{display:block;width:100%;text-align:left;padding:7px 8px}
+#chartwrap{grid-area:chart;position:relative;min-width:0}
+#chart{position:absolute;inset:0}
+#status{position:absolute;left:10px;bottom:8px;z-index:5;color:var(--mute);font-size:12px;pointer-events:none}
+#watch{grid-area:watch;border-left:1px solid var(--line);display:flex;flex-direction:column;overflow:hidden}
+#wl{flex:1;overflow:auto}
+#wl{flex:1;min-height:90px;overflow:auto}
+#info{padding:14px 14px 12px;border-top:1px solid var(--line);background:var(--panel);max-height:64%;overflow:auto}
+#itop{display:flex;justify-content:space-between;align-items:center;font-size:12px;color:var(--mute)}
+#isym{background:var(--line);color:var(--text);padding:1px 7px;border-radius:3px;font-weight:600}
+#imkt::before{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--mute);margin-right:5px}
+#imkt.up::before{background:var(--up)}
+#iname{font-size:19px;font-weight:600;line-height:1.25;margin-top:8px;overflow-wrap:anywhere}
+#iprice{font-size:30px;font-weight:600;margin-top:2px;font-variant-numeric:tabular-nums;letter-spacing:-.5px}
+#ichg{font-size:13px;font-variant-numeric:tabular-nums;min-height:18px}
+#ispark{display:block;width:100%;height:56px;margin:10px 0 4px}
+#irange{display:none;margin:10px 0 4px;font-size:11px;color:var(--mute)}
+#irange .track{position:relative;height:4px;background:var(--line);border-radius:2px;margin:6px 0 4px}
+#irange .track i{position:absolute;top:-3px;width:3px;height:10px;background:var(--text);border-radius:1px;transform:translateX(-50%)}
+#irange .rv{display:flex;justify-content:space-between;color:var(--text);font-variant-numeric:tabular-nums}
+#igrid{display:grid;grid-template-columns:1fr 1fr;gap:0 14px;margin-top:8px}
+#igrid div{display:flex;justify-content:space-between;padding:5px 0;border-top:1px solid var(--line);font-size:12px}
+#igrid span{color:var(--mute)}#igrid b{font-weight:500;font-variant-numeric:tabular-nums}
+#imeta{font-size:11px;color:var(--mute);margin-top:6px}
+.up{color:var(--up)}.down{color:var(--down)}
+#wh{display:flex;align-items:center;border-bottom:1px solid var(--line)}
+#wh h3{margin:0;padding:12px;font-size:13px;font-weight:600;flex:1}
+#wplus{width:28px;height:28px;margin-right:8px;font-size:18px;color:var(--mute)}
+#wadd{display:none;margin:8px 12px;padding:6px 8px;background:var(--bg);border:1px solid var(--line);border-radius:4px;text-transform:uppercase}
+#wadd.open{display:block}
+.row{display:flex;align-items:center}
+.row.on{background:var(--panel)}
+.row .sel{flex:1;text-align:left;padding:9px 12px;border-radius:0;font-weight:600}
+.row .rm{width:30px;height:30px;color:var(--mute);opacity:0}
+.row:hover .rm,.row .rm:focus-visible{opacity:1}
+.empty{padding:12px;color:var(--mute)}
+#star{font-size:16px;padding:4px 8px;color:var(--mute)}
+#star.on{color:#f5c542}
+.rp{display:flex;flex-direction:column;flex:1;min-height:0;overflow:hidden}
+.rp[hidden]{display:none}
+#rtabs{display:flex;gap:4px;padding:6px;border-bottom:1px solid var(--line)}
+#rtabs button{flex:1;height:32px;display:flex;align-items:center;justify-content:center;color:var(--mute)}
+#rtabs button.on{background:var(--panel);color:var(--text)}
+#pdw{overflow:auto}
+#dwdate{display:flex;justify-content:space-between;padding:12px;color:var(--mute)}
+.dws{padding:12px;border-top:1px solid var(--line)}
+.dwh{display:flex;align-items:center;gap:8px;font-weight:600;margin-bottom:6px}
+.dwh svg{flex:none;color:var(--mute)}
+.dwr{display:flex;justify-content:space-between;padding:4px 0;font-variant-numeric:tabular-nums}
+.dwr span{color:var(--mute)}
+#rail{grid-area:rail;border-left:1px solid var(--line);display:flex;flex-direction:column;align-items:center;padding:6px 0;gap:4px}
+#rail .gap{flex:1}
+#rail button{width:38px;height:38px;display:flex;align-items:center;justify-content:center;color:var(--mute)}
+#rail button.on{background:var(--panel);color:var(--text)}
+#rail .slot{opacity:0;pointer-events:none}
+body.nopanel{grid-template-columns:48px 1fr 0 48px}
+body.nopanel #watch{display:none}
+.wrow{display:grid;grid-template-columns:1.25fr 1fr .85fr .9fr 22px;align-items:center;padding-left:12px;min-height:34px;font-variant-numeric:tabular-nums;border-bottom:1px solid var(--line);cursor:pointer}
+.wrow>span:not(:first-child){text-align:right}
+.wrow.th{color:var(--mute);font-size:12px;cursor:default;min-height:28px}
+.wrow.s{grid-template-columns:1.1fr 1fr .9fr .9fr .7fr 22px}
+.wrow.on{background:var(--panel)}
+.wrow .rm{width:22px;height:22px;color:var(--mute);opacity:0;padding:0}
+.wrow:hover .rm{opacity:1}
+#wrefresh{width:28px;height:28px;font-size:16px;color:var(--mute)}
+#wl{overflow:auto;flex:1 1 40%;min-height:90px}
+#wstamp,#sstat{padding:6px 12px;color:var(--mute);font-size:11px}
+#itop{justify-content:flex-start;gap:8px}#imkt{margin-left:auto}
+#iav{width:26px;height:26px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:700;color:#fff;font-size:12px}
+#isym{background:none;padding:0;font-size:15px}
+#iname{font-size:15px;font-weight:400;margin-top:6px}
+#imeta{margin-top:0}
+#iprow{display:flex;align-items:baseline;gap:8px;margin-top:8px;flex-wrap:wrap}
+#icur{color:var(--mute);font-size:12px}
+#iupd{color:var(--mute);font-size:11px;margin-top:2px}
+#ivol{display:none;margin-top:10px;font-size:11px;color:var(--mute)}
+#ivol .vv{display:flex;justify-content:space-between;color:var(--text);font-size:13px;margin:2px 0 6px}
+#ivol .vb{display:flex;gap:2px;height:5px}#ivol .vb i{border-radius:3px}
+#sh{display:flex;align-items:center;gap:6px;border-bottom:1px solid var(--line);padding-right:8px}
+#sh h3{margin:0;padding:12px;font-size:13px;font-weight:600;flex:1}
+#sh button{padding:5px 9px;background:var(--panel)}
+#sres{overflow:auto;flex:1}
+#fdlg{position:fixed;inset:0;z-index:30;background:rgba(0,0,0,.55);display:none;align-items:center;justify-content:center}
+#fdlg.open{display:flex}
+#fbox{background:#141414;border:1px solid var(--line);border-radius:12px;width:min(460px,94vw);max-height:90vh;display:flex;flex-direction:column}
+#fbox header{display:flex;justify-content:space-between;align-items:center;padding:16px 18px;font-size:18px;font-weight:600;color:var(--mute)}
+#fbody{padding:0 18px 10px;overflow:auto}
+#fbox select,#fbox input{width:100%;background:transparent;border:1px solid var(--line);border-radius:8px;padding:9px 10px;margin-bottom:8px}
+#fbox select option{background:#141414}
+.chip{display:flex;align-items:center;background:#f0f0f0;color:#131722;border-radius:8px;padding:10px 12px;margin-bottom:6px}
+.chip span{flex:1}.chip b{margin-left:4px}.chip button{color:#131722;padding:0 6px}
+#fadd{display:none;gap:6px;margin:8px 0}#fadd.open{display:flex}#fadd select,#fadd input{margin:0}
+#fnote{color:var(--mute);font-size:11px}
+#ffoot{display:flex;align-items:center;gap:10px;padding:12px 18px;border-top:1px solid var(--line)}
+#ffoot button{border:1px solid var(--line);padding:8px 12px;border-radius:8px}
+#ffoot .ok{margin-left:auto;background:#f0f0f0;color:#131722;padding:8px 22px;font-weight:600}
+@media(max-width:760px){#watch{position:fixed;top:46px;right:48px;bottom:0;width:min(340px,calc(100vw - 100px));z-index:15;background:var(--bg)}body{grid-template-columns:48px 1fr 0 48px}#menu{left:10px;width:calc(100vw - 20px)}#key{display:none}}
+</style>
+</head>
+<body>
+<div id="top">
+  <input id="sym" value="AAPL" aria-label="Symbol" spellcheck="false" autocomplete="off">
+  <button id="star" title="Add to watchlist" aria-label="Add to watchlist">☆</button>
+  <div class="sep"></div>
+  <div class="tf" id="tf"></div>
+  <div class="sep"></div>
+  <button id="ind">Indicators</button>
+  <div id="menu"></div>
+  <input id="key" placeholder="Twelve Data key" aria-label="Twelve Data API key" type="password">
+</div>
+<div id="tools"></div>
+<div id="chartwrap"><div id="chart"></div><div id="status"></div></div>
+<div id="watch">
+  <div id="pwl" class="rp"><div id="wh"><h3>Watchlist</h3><button id="wrefresh" title="Refresh quotes (1 API credit per symbol)" aria-label="Refresh quotes">↻</button><button id="wplus" title="Add symbol" aria-label="Add symbol">+</button></div>
+  <input id="wadd" placeholder="Add symbol, press Enter" aria-label="Add symbol" spellcheck="false" autocomplete="off">
+  <div class="wrow th"><span>Symbol</span><span>Last</span><span>Chg</span><span>Chg%</span><span></span></div>
+  <div id="wl"></div><div id="wstamp"></div>
+  <div id="info" aria-live="polite">
+    <div id="itop"><span id="iav">·</span><span id="isym">–</span><span id="imkt"></span></div>
+    <div id="iname">–</div><div id="imeta"></div>
+    <div id="iprow"><span id="iprice">–</span><span id="icur"></span><span id="ichg"></span></div>
+    <div id="iupd"></div>
+    <svg id="ispark" viewBox="0 0 236 56" preserveAspectRatio="none" aria-hidden="true"></svg>
+    <div id="ivol"></div><div id="irange"></div><div id="igrid"></div>
+  </div>
+  </div>
+  <div id="pdw" class="rp" hidden><div id="dwdate"></div><div id="dwbody"></div></div>
+  <div id="pscr" class="rp" hidden>
+    <div id="sh"><h3>Stock Screener</h3><button id="sfilter">Filters</button><button id="srun">Run</button></div>
+    <div id="sstat">Set your filters, then press Run.</div>
+    <div class="wrow th s"><span>Symbol</span><span>Last</span><span>Chg%</span><span>Vol</span><span>RSI</span><span></span></div>
+    <div id="sres"></div>
+  </div>
+</div>
+<div id="rail">
+  <div id="railtop">
+    <button data-t="wl" class="on" title="Watchlist" aria-label="Watchlist"><svg width="22" height="22" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 4.5h9M6.5 9h9M6.5 13.5h9"/><circle cx="2.8" cy="4.5" r=".7"/><circle cx="2.8" cy="9" r=".7"/><circle cx="2.8" cy="13.5" r=".7"/></svg></button>
+    <button data-t="dw" title="Candle data" aria-label="Candle data"><svg width="22" height="22" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5.5 2v3M5.5 12v4M12.5 2v6M12.5 14v2"/><rect x="3.5" y="5" width="4" height="7" rx=".5"/><rect x="10.5" y="8" width="4" height="6" rx=".5"/></svg></button>
+    <button data-t="scr" title="Stock screener" aria-label="Stock screener"><svg width="22" height="22" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 3.5h13l-5 6v5l-3 1.5v-6.5z"/></svg></button>
+  </div>
+  <div class="gap"></div>
+  <!-- Reserved: future tool buttons go in #railbot (four empty slots for now) -->
+  <div id="railbot"><button class="slot" disabled tabindex="-1" aria-hidden="true"></button><button class="slot" disabled tabindex="-1" aria-hidden="true"></button><button class="slot" disabled tabindex="-1" aria-hidden="true"></button><button class="slot" disabled tabindex="-1" aria-hidden="true"></button></div>
+</div>
+<div id="fdlg" role="dialog" aria-label="Filters"><div id="fbox">
+  <header><span>Filters</span><button id="fclose" aria-label="Close">✕</button></header>
+  <div id="fbody">
+    <select id="fsrc" aria-label="Data source"><option value="td">Data: Twelve Data</option><option value="moomoo">Data: Moomoo OpenD (local bridge)</option></select>
+    <input id="fbridge" placeholder="Bridge URL" aria-label="Bridge URL" spellcheck="false">
+    <select id="fmkt" aria-label="Market"><option>🇺🇸 US</option></select>
+    <select id="fscope" aria-label="Symbols to scan"><option value="all">All US stocks</option><option value="large">US large caps (24)</option><option value="watch">Watchlist only</option></select>
+    <label for="frate" style="display:block;color:var(--mute);font-size:11px;margin:2px 2px 4px">Your Twelve Data plan: API credits per minute</label>
+    <input id="frate" type="number" min="1" max="2000">
+    <div id="fchips"></div>
+    <div id="fadd"><select id="ff" aria-label="Field"></select><select id="fo" aria-label="Operator"></select><input id="fv" placeholder="e.g. 1M" aria-label="Value"><button id="fok2">Add</button></div>
+    <div id="fnote"></div>
+  </div>
+  <div id="ffoot"><button id="faddbtn">+ Add filter</button><button class="ok" id="fok">Ok</button></div>
+</div></div>
+
+<script src="https://cdn.jsdelivr.net/npm/klinecharts@9.8.0/dist/umd/klinecharts.min.js"></script>
+<script>
+/* ---- Config ----
+   For a public site, set PROXY_URL to your Cloudflare Worker (it adds the API key and forwards to Twelve Data).
+   Leave empty to call Twelve Data directly with the key typed in the box. */
+const PROXY_URL = "";
+const TF = [["1m","1min"],["5m","5min"],["15m","15min"],["30m","30min"],["1h","1h"],["D","1day"],["W","1week"],["M","1month"]];
+const DEFAULT_WATCH = ["AAPL","MSFT","NVDA","TSLA","AMZN","GOOGL","META","SPY"];
+const LARGE_CAPS = ["AAPL","MSFT","NVDA","AMZN","GOOGL","META","TSLA","AVGO","JPM","V","UNH","XOM","WMT","LLY","MA","PG","HD","COST","NFLX","AMD","ADBE","CRM","KO","PEP"];
+const SYM_OK = /^[A-Z0-9.\-:]{1,12}$/;
+const OVERLAY_IND = ["MA","EMA","SMA","BOLL","SAR","BBI"];
+const SUB_IND = ["VOL","MACD","RSI","KDJ","CCI","DMI","WR","OBV","ROC","MTM","TRIX","AO","BIAS","BRAR","CR","PSY","DMA","EMV","PVT","VR"];
+const store = {get:k=>{try{return localStorage.getItem(k)||""}catch(e){return ""}},set:(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}}};
+
+let symbol = "AAPL", interval = "1day", activeInd = {}, activeTool = null;
+/* Trend-based Fib extension (TradingView style): click 1 = trend start, 2 = trend end, 3 = pullback end.
+   Level price = point 3 + ratio × (point 2 − point 1). Filled bands, labels on the left. */
+const FIB_LEVELS = [[0,"#787b86"],[0.236,"#f23645"],[0.382,"#ff9800"],[0.5,"#4caf50"],[0.618,"#089981"],[0.786,"#00bcd4"],
+  [1,"#787b86"],[1.618,"#2962ff"],[2.618,"#f23645"],[3.618,"#9c27b0"],[4.236,"#e91e63"]];
+const rgba = (hex, a) => { const n = parseInt(hex.slice(1), 16); return `rgba(${(n>>16)&255},${(n>>8)&255},${n&255},${a})`; };
+const fibPrices = pts => { const dv = pts[1].value - pts[0].value; return FIB_LEVELS.map(([r,c]) => ({r, c, price: pts[2].value + dv*r})); };
+klinecharts.registerOverlay({
+  name: "fibExtension", totalStep: 4,
+  needDefaultPointFigure: true, needDefaultXAxisFigure: true, needDefaultYAxisFigure: true,
+  createPointFigures: ({overlay, coordinates}) => {
+    const figs = [], dash = {style:"dashed", dashedValue:[6,6], color:"#787b86", size:2};
+    if(coordinates.length > 2){
+      const [a, b, c] = coordinates, dy = b.y - a.y, pr = fibPrices(overlay.points);
+      const xa = Math.min(b.x, c.x), xb = Math.max(b.x, c.x);
+      const ys = FIB_LEVELS.map(([r]) => c.y + dy * r);
+      for(let i = 1; i < ys.length; i++)
+        figs.push({type:"rect", attrs:{x:xa, y:Math.min(ys[i-1], ys[i]), width:xb-xa, height:Math.abs(ys[i]-ys[i-1])},
+          styles:{style:"fill", color:rgba(FIB_LEVELS[i][1], 0.16), borderSize:0}});
+      FIB_LEVELS.forEach(([r,col], i) => figs.push({type:"line", attrs:{coordinates:[{x:xa,y:ys[i]},{x:xb,y:ys[i]}]}, styles:{color:col, size:2}}));
+      figs.push({type:"line", attrs:{coordinates:[a,b]}, styles:dash}, {type:"line", attrs:{coordinates:[b,c]}, styles:dash});
+      FIB_LEVELS.forEach(([r,col], i) => figs.push({type:"text", attrs:{x:xa-6, y:ys[i], text:`${r} (${pr[i].price.toFixed(2)})`, align:"right", baseline:"middle"},
+        styles:{color:col, size:12, backgroundColor:"transparent", borderSize:0}}));
+    } else if(coordinates.length > 1){
+      figs.push({type:"line", attrs:{coordinates:[coordinates[0], coordinates[1]]}, styles:dash});
+    }
+    return figs;
+  }
+});
+
+const chart = klinecharts.init("chart");
+chart.setStyles({
+  grid:{horizontal:{color:"#1e222d"},vertical:{color:"#1e222d"}},
+  candle:{bar:{upColor:"#26a69a",downColor:"#ef5350",upBorderColor:"#26a69a",downBorderColor:"#ef5350",upWickColor:"#26a69a",downWickColor:"#ef5350"},
+    tooltip:{text:{color:"#d1d4dc"}},priceMark:{last:{upColor:"#26a69a",downColor:"#ef5350"}}},
+  xAxis:{tickText:{color:"#787b86"},axisLine:{color:"#2a2e39"}},
+  yAxis:{tickText:{color:"#787b86"},axisLine:{color:"#2a2e39"}},
+  separator:{color:"#2a2e39"},
+  crosshair:{horizontal:{text:{backgroundColor:"#2962ff"}},vertical:{text:{backgroundColor:"#2962ff"}}}
+});
+new ResizeObserver(()=>chart.resize()).observe(document.getElementById("chart"));
+const $ = id => document.getElementById(id), status = m => $("status").textContent = m || "";
+
+/* ---- Drawings: tracked, selectable, saved per symbol ---- */
+let drawn = [], selectedId = null, shownSymbol = null, suspend = false;
+const refreshDW = () => { if(!$("pdw").hidden) renderDW(); };
+const ovEvents = () => ({
+  onDrawing: () => { refreshDW(); },
+  onPressedMoving: () => { refreshDW(); },
+  onSelected: e => { selectedId = e.overlay.id; },
+  onDeselected: e => { if(selectedId === e.overlay.id) selectedId = null; },
+  onPressedMoveEnd: () => { saveDrawings(); },
+  onRemoved: e => { drawn = drawn.filter(i => i !== e.overlay.id); if(selectedId === e.overlay.id) selectedId = null; saveDrawings(); }
+});
+function saveDrawings(){
+  if(suspend || !shownSymbol) return;
+  const list = [];
+  drawn.forEach(id => { const o = chart.getOverlayById(id); if(o) list.push({name:o.name, points:o.points.map(p => ({timestamp:p.timestamp, value:p.value}))}); });
+  store.set("draw_" + shownSymbol, JSON.stringify(list));
+  refreshDW();
+}
+function restoreDrawings(){
+  let list = []; try{ list = JSON.parse(store.get("draw_" + symbol) || "[]"); }catch(e){}
+  list.forEach(d => { const id = chart.createOverlay({name:d.name, points:d.points, ...ovEvents()}); if(id) drawn.push(id); });
+}
+function centerLast(){ try{ chart.setOffsetRightDistance(Math.max(40, ($("chart").clientWidth - 70) / 2)); chart.scrollToRealTime(); }catch(e){} }
+function afterData(){ if(shownSymbol !== symbol){ restoreDrawings(); shownSymbol = symbol; } centerLast(); hoverIdx = null; renderDW(); }
+
+/* ---- Stock info card ---- */
+const fmt = n => (n === "" || n === null || n === undefined || !isFinite(n)) ? "–" : (+n).toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2});
+const big = n => { n = +n; if(!isFinite(n)) return "–"; const a = Math.abs(n); return a>=1e9 ? (n/1e9).toFixed(2)+"B" : a>=1e6 ? (n/1e6).toFixed(2)+"M" : a>=1e3 ? (n/1e3).toFixed(1)+"K" : String(n); };
+function spark(){
+  const d = chart.getDataList().slice(-90);
+  if(d.length < 2){ $("ispark").innerHTML = ""; return; }
+  const c = d.map(x => x.close), lo = Math.min(...c), hi = Math.max(...c), W = 236, H = 56, p = 3;
+  const line = c.map((v,i) => (i?"L":"M") + ((i/(c.length-1))*W).toFixed(1) + " " + (H-p-((v-lo)/((hi-lo)||1))*(H-2*p)).toFixed(1)).join("");
+  const col = c[c.length-1] >= c[0] ? "#26a69a" : "#ef5350";
+  $("ispark").innerHTML = `<defs><linearGradient id="sg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${col}" stop-opacity=".35"/><stop offset="1" stop-color="${col}" stop-opacity="0"/></linearGradient></defs><path d="${line}L${W} ${H}L0 ${H}Z" fill="url(#sg)"/><path d="${line}" fill="none" stroke="${col}" stroke-width="1.6" vector-effect="non-scaling-stroke"/>`;
+}
+let QUOTES = {};
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const hasData = () => !!($("key").value.trim() || PROXY_URL);
+const tdUrl = (ep, p) => { const qs = new URLSearchParams(p).toString(); return PROXY_URL ? `${PROXY_URL}?endpoint=${ep}&${qs}` : `https://api.twelvedata.com/${ep}?${qs}&apikey=${encodeURIComponent($("key").value.trim())}`; };
+/* Batch call, 8 symbols at a time (free-plan limit). With `say`, waits 60 s and retries once if the rate limit is hit. */
+let PER_MIN = parseInt(store.get("td_rate")) || 8, abortScan = false;
+async function tdBatch(ep, syms, extra = {}, say = null){
+  const out = {}, size = Math.max(1, Math.min(120, PER_MIN));
+  for(let i = 0; i < syms.length && !abortScan; i += size){
+    const ch = syms.slice(i, i + size);
+    for(let a = 0; a < 2; a++){
+      const j = await (await fetch(tdUrl(ep, {symbol: ch.join(","), ...extra}))).json();
+      if(j.status === "error" && j.code !== 429 && ch.length > 1 && !j[ch[0]]) throw new Error(j.message);
+      const m = ch.length === 1 ? {[ch[0]]: j} : j;
+      if(say && a === 0 && Object.values(m).some(v => v && v.code === 429)){ say("Rate limit reached, waiting 60 s…"); await sleep(62000); continue; }
+      Object.assign(out, m); break;
+    }
+    if(say && i + size < syms.length){
+      const wait = Math.ceil(60000 * ch.length / PER_MIN);
+      say(`Scanned ${Math.min(i + size, syms.length)} of ${syms.length}. Next batch in ${Math.ceil(wait / 1000)} s…`);
+      for(let t = 0; t < wait && !abortScan; t += 500) await sleep(500);
+    }
+  }
+  return out;
+}
+const normQuote = q => { const w = q.fifty_two_week || {}; return {sym:q.symbol, name:q.name, price:+q.close, chg:+q.change, pct:+q.percent_change, vol:+q.volume, avg:+q.average_volume,
+  high:+q.high, low:+q.low, hi52:+w.high, lo52:+w.low, cur:q.currency, exch:q.exchange, mkt:q.is_market_open, ts:q.last_quote_at || q.timestamp}; };
+const hsh = s => { let h = 2166136261; for(const c of s){ h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); } return h >>> 0; };
+const rn = (s, k) => (hsh(s + k) % 10000) / 10000;
+function demoQuote(s){
+  const price = 20 + rn(s,"p")*480, pct = (rn(s,"c") - .5)*6, top = rn(s,"n") > .75;
+  return {sym:s, name:s, price, pct, chg:price*pct/100, vol:2e5 + rn(s,"v")*3e7, avg:1e6 + rn(s,"a")*2e7, high:price*1.01, low:price*.99,
+    hi52: top ? price : price*(1.02 + rn(s,"h")*.3), lo52:price*(.5 + rn(s,"l")*.4), cur:"USD", exch:"DEMO", rsi:25 + rn(s,"r")*55};
+}
+function renderInfo(o){
+  const av = $("iav"); av.textContent = o.sym[0]; av.style.background = `hsl(${hsh(o.sym) % 360} 45% 38%)`;
+  $("isym").textContent = o.sym; $("iname").textContent = o.name; $("imeta").textContent = o.meta || "";
+  const m = $("imkt"); m.textContent = o.mkt === undefined ? "" : (o.mkt ? "Market open" : "Market closed"); m.className = o.mkt ? "up" : "";
+  const has = isFinite(o.change), up = o.change >= 0, cl = has ? (up ? "up" : "down") : "";
+  $("iprice").textContent = fmt(o.price); $("iprice").className = cl; $("icur").textContent = o.cur || "";
+  $("ichg").textContent = has ? `${signed(o.change)}  ${up ? "+" : "−"}${fmt(Math.abs(o.pct))}%` : ""; $("ichg").className = cl;
+  const t = o.ts ? new Date(o.ts * 1000) : null;
+  $("iupd").textContent = t && !isNaN(t) ? "Last update at " + t.toLocaleTimeString([], {hour:"2-digit", minute:"2-digit", timeZoneName:"short"}) : "";
+  const v = $("ivol");
+  if(isFinite(o.vol) && isFinite(o.avg) && o.avg > 0){
+    const p = Math.round(o.vol / (o.vol + o.avg) * 100);
+    v.innerHTML = `<div style="display:flex;justify-content:space-between"><span>Volume</span><span>Avg. volume</span></div><div class="vv"><span>${big(o.vol)}</span><span>${big(o.avg)}</span></div><div class="vb"><i style="width:${p}%;background:#2962ff"></i><i style="flex:1;background:#26c6da"></i></div>`; v.style.display = "block";
+  } else v.style.display = "none";
+  $("igrid").innerHTML = [["Open",fmt(o.open)],["Prev close",fmt(o.prev)],["High",fmt(o.high)],["Low",fmt(o.low)]].map(([k,x]) => `<div><span>${k}</span><b>${x}</b></div>`).join("");
+  const r = $("irange");
+  if(isFinite(o.w52lo) && isFinite(o.w52hi) && o.w52hi > o.w52lo){
+    const pc = Math.min(100, Math.max(0, (o.price - o.w52lo) / (o.w52hi - o.w52lo) * 100));
+    r.innerHTML = `<span>52-week range</span><div class="track"><i style="left:${pc}%"></i></div><div class="rv"><span>${fmt(o.w52lo)}</span><span>${fmt(o.w52hi)}</span></div>`; r.style.display = "block";
+  } else r.style.display = "none";
+}
+async function showInfo(){
+  const sym = symbol, d = chart.getDataList(), l = d[d.length-1], p = d[d.length-2];
+  if(l) renderInfo({sym, name:sym, price:l.close, open:l.open, high:l.high, low:l.low, prev:p && p.close, vol:l.volume});
+  spark();
+  if(!hasData()) return;
+  try{
+    const q = (await tdBatch("quote", [sym]))[sym];
+    if(sym !== symbol || !q || q.status === "error" || !q.close) return;
+    const n = normQuote(q); QUOTES[sym] = n; markWatch();
+    renderInfo({sym:n.sym || sym, name:n.name || sym, price:n.price, change:n.chg, pct:n.pct, open:q.open, high:n.high, low:n.low, prev:q.previous_close,
+      vol:n.vol, avg:n.avg, w52lo:n.lo52, w52hi:n.hi52, mkt:n.mkt, cur:n.cur, ts:n.ts, meta:n.exch});
+  }catch(e){}
+}
+
+/* ---- Candle data window (follows the crosshair, like TradingView) ---- */
+let hoverIdx = null, exch = "";
+const WD = ["Sun","Mon","Tue","Wed","Thu","Fri","Sat"], MO = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+const signed = v => (v >= 0 ? "+" : "−") + fmt(Math.abs(v));
+function dwDate(ts){
+  const d = new Date(ts), intraday = !/^(1day|1week|1month)$/.test(interval);
+  return `${WD[d.getUTCDay()]} ${d.getUTCDate()} ${MO[d.getUTCMonth()]} '${String(d.getUTCFullYear()).slice(2)}` + (intraday ? ` ${String(d.getUTCHours()).padStart(2,"0")}:${String(d.getUTCMinutes()).padStart(2,"0")}` : "");
+}
+const CANDLE_ICON = '<svg width="16" height="16" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M5.5 2v3M5.5 12v4M12.5 2v6M12.5 14v2"/><rect x="3.5" y="5" width="4" height="7" rx=".5"/><rect x="10.5" y="8" width="4" height="6" rx=".5"/></svg>';
+const FIB_ICON = '<svg width="16" height="16" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M2 3h14M2 7h14M2 11h14M2 15h14"/></svg>';
+const LINE_ICON = '<svg width="16" height="16" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M2 11c2-6 4-6 6-2s4 4 8-4"/></svg>';
+function renderDW(){
+  const d = chart.getDataList();
+  if(!d.length){ $("dwdate").innerHTML = ""; $("dwbody").innerHTML = ""; return; }
+  const i = (hoverIdx !== null && d[hoverIdx]) ? hoverIdx : d.length - 1, c = d[i], p = d[i-1], pp = d[i-2];
+  const cls = c.close >= c.open ? "up" : "down", ivl = (TF.find(t => t[1] === interval) || [interval])[0];
+  const chg = p ? c.close - p.close : NaN, pchg = p ? chg / p.close * 100 : NaN;
+  const lchg = pp ? p.close - pp.close : NaN, lpchg = pp ? lchg / pp.close * 100 : NaN;
+  const row = (k, v, k2) => `<div class="dwr"><span>${k}</span><b class="${k2 || cls}">${v}</b></div>`;
+  $("dwdate").innerHTML = `<span>Date</span><span>${dwDate(c.timestamp)}</span>`;
+  let h = `<div class="dws"><div class="dwh">${CANDLE_ICON}<span>${[symbol, ivl, exch].filter(Boolean).join(" · ")}</span></div>`
+    + row("Open", fmt(c.open)) + row("High", fmt(c.high)) + row("Low", fmt(c.low)) + row("Close", fmt(c.close))
+    + row("Change", isFinite(chg) ? `${signed(chg)} (${chg >= 0 ? "+" : "−"}${fmt(Math.abs(pchg))}%)` : "–")
+    + row("Vol", big(c.volume))
+    + row(interval === "1day" ? "Last day change" : "Previous bar change", isFinite(lchg) ? `${signed(lchg)} (${lchg >= 0 ? "+" : "−"}${fmt(Math.abs(lpchg))}%)` : "–", lchg >= 0 ? "up" : "down")
+    + "</div>";
+  const palette = ((chart.getStyles().indicator || {}).lines || []).map(l => l.color);
+  Object.keys(activeInd).forEach(name => {
+    try{
+      const ind = chart.getIndicatorByPaneId(activeInd[name], name); if(!ind) return;
+      const r = (ind.result && ind.result[i]) || {}; let li = 0;
+      const rows = (ind.figures || []).map(f => {
+        const col = f.type === "line" && palette.length ? palette[li++ % palette.length] : "";
+        const v = r[f.key]; if(v === undefined || v === null) return "";
+        return `<div class="dwr"><span>${String(f.title || f.key).replace(/[:：]\s*$/, "")}</span><b${col ? ` style="color:${col}"` : ""}>${Math.abs(v) >= 1e5 ? big(v) : fmt(v)}</b></div>`;
+      }).join("");
+      h += `<div class="dws"><div class="dwh">${LINE_ICON}<span>${ind.shortName || name}${ind.calcParams && ind.calcParams.length ? " (" + ind.calcParams.join(", ") + ")" : ""}</span></div>${rows}</div>`;
+    }catch(e){}
+  });
+  const fibs = drawn.map(id => chart.getOverlayById(id)).filter(o => o && o.name === "fibExtension" && o.points.length >= 3 && o.points.every(q => isFinite(q.value)));
+  fibs.forEach((o, n) => {
+    h += `<div class="dws"><div class="dwh">${FIB_ICON}<span>Trend-based Fib extension${fibs.length > 1 ? " " + (n + 1) : ""}</span></div>`
+      + fibPrices(o.points).map(l => `<div class="dwr"><span>${l.r}</span><b style="color:${l.c}">${fmt(l.price)}</b></div>`).join("") + "</div>";
+  });
+  $("dwbody").innerHTML = h;
+}
+chart.subscribeAction("onCrosshairChange", c => {
+  const idx = c && c.dataIndex !== undefined ? c.dataIndex : null;
+  if(idx !== hoverIdx){ hoverIdx = idx; if(!$("pdw").hidden) renderDW(); }
+});
+const PANELS = {wl:"pwl", dw:"pdw", scr:"pscr"};
+$("railtop").onclick = e => {
+  const b = e.target.closest("button"); if(!b) return;
+  const collapse = !document.body.classList.contains("nopanel") && b.classList.contains("on");
+  document.body.classList.toggle("nopanel", collapse);
+  [...$("railtop").children].forEach(x => x.classList.toggle("on", !collapse && x === b));
+  Object.entries(PANELS).forEach(([k, id]) => $(id).hidden = k !== b.dataset.t);
+  if(!collapse && b.dataset.t === "dw") renderDW();
+};
+if(innerWidth < 760){ document.body.classList.add("nopanel"); $("railtop").querySelector(".on").classList.remove("on"); }
+
+/* ---- Data ---- */
+function demoData(n=500){
+  let p=150,t=Date.now()-n*864e5,out=[];
+  for(let i=0;i<n;i++){const o=p,c=o+(Math.random()-.48)*3,h=Math.max(o,c)+Math.random()*1.5,l=Math.min(o,c)-Math.random()*1.5;
+    out.push({timestamp:t+i*864e5,open:o,high:h,low:l,close:c,volume:1e6+Math.random()*2e6});p=c}
+  return out;
+}
+async function load(){
+  status("Loading " + symbol + "…");
+  if(shownSymbol !== symbol){ suspend = true; shownSymbol = null; drawn = []; selectedId = null; chart.removeOverlay(); suspend = false; }
+  const key = $("key").value.trim();
+  if(!key && !PROXY_URL){ chart.applyNewData(demoData()); exch = ""; afterData(); showInfo(""); status("Demo data. Enter a Twelve Data key to load real quotes."); return; }
+  try{
+    const qs = `symbol=${encodeURIComponent(symbol)}&interval=${interval}&outputsize=1000&order=asc`;
+    const url = PROXY_URL ? `${PROXY_URL}?${qs}` : `https://api.twelvedata.com/time_series?${qs}&apikey=${encodeURIComponent(key)}`;
+    const j = await (await fetch(url)).json();
+    if(j.status==="error" || !j.values) throw new Error(j.message || "No data returned");
+    chart.applyNewData(j.values.map(v=>{
+      const s = v.datetime.length===10 ? v.datetime+"T00:00:00" : v.datetime.replace(" ","T");
+      return {timestamp:Date.parse(s+"Z"),open:+v.open,high:+v.high,low:+v.low,close:+v.close,volume:+(v.volume||0)};
+    }));
+    exch = (j.meta && j.meta.exchange) || ""; afterData(); showInfo(key);
+    status(`${j.meta?.symbol || symbol} · ${interval}`);
+  }catch(e){ status("Could not load data: " + e.message); }
+}
+
+/* ---- UI ---- */
+$("tf").innerHTML = TF.map(([l,v])=>`<button data-v="${v}" class="${v===interval?"on":""}">${l}</button>`).join("");
+$("tf").onclick = e => { const b=e.target.closest("button"); if(!b) return; interval=b.dataset.v;
+  [...$("tf").children].forEach(x=>x.classList.toggle("on",x===b)); load(); };
+
+$("sym").onfocus = () => $("sym").select();
+$("sym").onkeydown = e => {
+  if(e.key === "Enter"){
+    const v = $("sym").value.trim().toUpperCase();
+    if(SYM_OK.test(v)){ symbol = v; markWatch(); load(); }
+    $("sym").value = symbol; $("sym").blur();
+  } else if(e.key === "Escape"){ $("sym").value = symbol; $("sym").blur(); }
+};
+/* Type anywhere to change the stock: the first key opens the symbol box */
+document.addEventListener("keydown", e => {
+  if(e.ctrlKey || e.metaKey || e.altKey || e.key.length !== 1 || !/[a-zA-Z0-9.\-]/.test(e.key)) return;
+  if(/^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement.tagName)) return;
+  e.preventDefault(); $("sym").focus(); $("sym").value = e.key.toUpperCase();
+});
+$("key").value = store.get("td_key");
+$("key").onchange = () => { store.set("td_key",$("key").value.trim()); QUOTES = {}; initQuotes(); load(); };
+
+let WATCH = [];
+try{ WATCH = JSON.parse(store.get("td_watch")).filter(x => SYM_OK.test(x)); }catch(e){}
+if(!WATCH.length) WATCH = [...DEFAULT_WATCH];
+const saveWatch = () => store.set("td_watch", JSON.stringify(WATCH));
+const cc = v => isFinite(v) ? (v >= 0 ? "up" : "down") : "";
+const pct = v => isFinite(v) ? (v >= 0 ? "+" : "−") + fmt(Math.abs(v)) + "%" : "–";
+function markWatch(){
+  $("wl").innerHTML = WATCH.map(s => { const q = QUOTES[s] || {}, c = cc(q.chg);
+    return `<div class="wrow${s === symbol ? " on" : ""}" data-s="${s}"><span><b>${s}</b></span><span class="${c}">${fmt(q.price)}</span><span class="${c}">${isFinite(q.chg) ? signed(q.chg) : "–"}</span><span class="${c}">${pct(q.pct)}</span><button class="rm" title="Remove ${s}" aria-label="Remove ${s}">×</button></div>`; }).join("") || '<div class="empty">Add a symbol with +</div>';
+  const has = WATCH.includes(symbol);
+  $("star").textContent = has ? "★" : "☆"; $("star").classList.toggle("on", has);
+  $("star").title = has ? "Remove from watchlist" : "Add to watchlist";
+}
+function initQuotes(){
+  if(!hasData()){ WATCH.forEach(s => QUOTES[s] = demoQuote(s)); $("wstamp").textContent = "Demo data. Enter your Twelve Data key for live quotes."; }
+  else $("wstamp").textContent = "Press ↻ to load quotes (1 credit per symbol).";
+  markWatch();
+}
+async function refreshWatch(syms = WATCH){
+  if(!hasData()){ initQuotes(); return; }
+  $("wstamp").textContent = "Updating…";
+  try{
+    const r = await tdBatch("quote", syms, {}, t => { $("wstamp").textContent = t; });
+    syms.forEach(s => { if(r[s] && r[s].close) QUOTES[s] = normQuote(r[s]); });
+    $("wstamp").textContent = "Updated " + new Date().toLocaleTimeString([], {hour:"2-digit", minute:"2-digit"});
+  }catch(e){ $("wstamp").textContent = "Could not update: " + e.message; }
+  markWatch();
+}
+const ensureQuote = s => { if(QUOTES[s]) return; if(hasData()) refreshWatch([s]); else QUOTES[s] = demoQuote(s); };
+$("wrefresh").onclick = () => refreshWatch();
+$("wl").onclick = e => {
+  const row = e.target.closest(".wrow"); if(!row) return; const s = row.dataset.s;
+  if(e.target.closest(".rm")){ WATCH = WATCH.filter(x => x !== s); saveWatch(); markWatch(); return; }
+  symbol = s; $("sym").value = s; markWatch(); load();
+};
+$("star").onclick = () => { if(WATCH.includes(symbol)) WATCH = WATCH.filter(x => x !== symbol); else { WATCH.push(symbol); ensureQuote(symbol); } saveWatch(); markWatch(); };
+$("wplus").onclick = () => { $("wadd").classList.toggle("open"); if($("wadd").classList.contains("open")) $("wadd").focus(); };
+$("wadd").onkeydown = e => {
+  if(e.key === "Escape"){ $("wadd").value = ""; $("wadd").classList.remove("open"); }
+  if(e.key === "Enter"){
+    const v = $("wadd").value.trim().toUpperCase();
+    if(SYM_OK.test(v) && !WATCH.includes(v)){ WATCH.push(v); ensureQuote(v); saveWatch(); markWatch(); }
+    $("wadd").value = "";
+  }
+};
+initQuotes();
+
+/* Indicators */
+$("menu").innerHTML = "<h4>On price chart</h4>" + OVERLAY_IND.map(n=>`<button data-n="${n}" data-o="1">${n}</button>`).join("")
+  + "<h4>Separate panel</h4>" + SUB_IND.map(n=>`<button data-n="${n}">${n}</button>`).join("");
+$("ind").onclick = e => { e.stopPropagation(); $("menu").classList.toggle("open"); };
+document.addEventListener("click", e => { if(!e.target.closest("#menu")) $("menu").classList.remove("open"); });
+$("menu").onclick = e => {
+  const b = e.target.closest("button"); if(!b) return;
+  const n = b.dataset.n;
+  if(activeInd[n]){ chart.removeIndicator(activeInd[n], n); delete activeInd[n]; b.classList.remove("on"); }
+  else { activeInd[n] = chart.createIndicator(n, b.dataset.o ? true : false, b.dataset.o ? {id:"candle_pane"} : undefined); b.classList.add("on"); }
+  renderDW();
+};
+activeInd.VOL = chart.createIndicator("VOL", false); $("menu").querySelector('[data-n="VOL"]').classList.add("on");
+
+/* Drawing tools, grouped by category */
+const CATS = [
+  ["Lines","╱",[["straightLine","Trend line"],["rayLine","Ray"],["segment","Segment"],["horizontalStraightLine","Horizontal line"],
+    ["verticalStraightLine","Vertical line"],["parallelStraightLine","Parallel channel"],["priceChannelLine","Price channel"]]],
+  ["Fibonacci","Fib",[["fibExtension","Trend-based Fib extension"],["fibonacciLine","Fib retracement"]]],
+  ["Shapes and patterns","▭",[["rect","Rectangle"],["circle","Circle"],["abcd","ABCD pattern"],["threeWaves","Three waves"],["gannBox","Gann box"]]],
+  ["Text","T",[["simpleAnnotation","Annotation"]]]
+];
+$("tools").innerHTML = CATS.map(([n,ic],i)=>`<button class="cat" data-c="${i}" title="${n}" aria-label="${n}">${ic}</button>`).join("")
+  + `<div class="gap"></div><button data-id="_undo" title="Remove last drawing" aria-label="Remove last drawing">↶</button><button data-id="_clear" title="Clear all drawings" aria-label="Clear all drawings">🗑</button>`;
+const fly = document.createElement("div"); fly.id = "fly"; document.body.appendChild(fly);
+const clearOn = () => [...$("tools").children].forEach(x=>x.classList.remove("on"));
+const closeFly = () => fly.classList.remove("open");
+$("tools").onclick = e => {
+  const b = e.target.closest("button"); if(!b) return; e.stopPropagation();
+  if(b.dataset.id==="_clear"){ drawn=[]; chart.removeOverlay(); saveDrawings(); closeFly(); return; }
+  if(b.dataset.id==="_undo"){ const last=drawn.pop(); if(last) chart.removeOverlay({id:last}); saveDrawings(); closeFly(); return; }
+  const i = b.dataset.c, [name,,items] = CATS[i];
+  fly.innerHTML = `<h4>${name}</h4>` + items.map(([id,t])=>`<button data-id="${id}" data-c="${i}">${t}</button>`).join("");
+  const r = b.getBoundingClientRect(); fly.style.top = r.top+"px"; fly.style.left = (r.right+4)+"px"; fly.classList.add("open");
+};
+fly.onclick = e => {
+  const b = e.target.closest("button[data-id]"); if(!b) return;
+  closeFly(); clearOn();
+  const cat = $("tools").querySelector(`[data-c="${b.dataset.c}"]`); cat.classList.add("on");
+  chart.createOverlay({name:b.dataset.id, ...ovEvents(), onDrawEnd:e=>{ cat.classList.remove("on"); drawn.push(e.overlay.id); saveDrawings(); }});
+};
+document.addEventListener("click", e => { if(!e.target.closest("#fly")) closeFly(); });
+document.addEventListener("keydown", e => { if(e.key==="Escape"){ closeFly(); clearOn(); } });
+document.addEventListener("keydown", e => {
+  if((e.key==="Delete" || e.key==="Backspace") && selectedId && !/^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement.tagName)){
+    e.preventDefault(); const id = selectedId; selectedId = null;
+    drawn = drawn.filter(i => i !== id); chart.removeOverlay({id}); saveDrawings();
+  }
+});
+
+/* ---- Stock screener ---- */
+const FIELDS = {price:{l:"Price",u:" USD"}, chg:{l:"Chg",u:"%"}, vol:{l:"Vol",big:1}, avgvol:{l:"Avg vol",big:1}, rsi:{l:"RSI, 14"}, hi52:{l:"New high",flag:"52 weeks"}, lo52:{l:"New low",flag:"52 weeks"}};
+const OPS = {">":">", "<":"<", ">=":"≥", "<=":"≤"};
+let SRC = store.get("td_src") === "moomoo" ? "moomoo" : "td", BRIDGE = store.get("td_bridge") || "http://127.0.0.1:8765";
+let SCOPE = ["watch","large"].includes(store.get("td_scope")) ? store.get("td_scope") : "all", scanning = false, US_LIST = null;
+let FILTERS = [{f:"price",op:">",v:10},{f:"chg",op:">",v:1.5},{f:"vol",op:">",v:1e6},{f:"rsi",op:"<",v:73},{f:"hi52"},{f:"avgvol",op:">",v:1e6}];
+try{ const sv = store.get("td_filters"); if(sv) FILTERS = JSON.parse(sv).filter(x => FIELDS[x.f]); }catch(e){}
+async function getUniverse(){
+  if(SCOPE === "watch") return WATCH;
+  if(SCOPE === "large" || !hasData()) return LARGE_CAPS;
+  if(!US_LIST){ try{ US_LIST = JSON.parse(store.get("td_us") || "null"); }catch(e){} }
+  if(!US_LIST){
+    scrStat("Loading the US stock list…");
+    const j = await (await fetch(tdUrl("stocks", {country:"United States", type:"Common Stock"}))).json();
+    if(!j.data) throw new Error(j.message || "Could not load the stock list");
+    US_LIST = [...new Set(j.data.map(x => x.symbol))].filter(x => SYM_OK.test(x)); store.set("td_us", JSON.stringify(US_LIST));
+  }
+  return US_LIST;
+}
+const uniCount = () => SCOPE === "watch" ? WATCH.length : SCOPE === "large" || !hasData() ? LARGE_CAPS.length : (US_LIST ? US_LIST.length : null);
+const scrStat = t => { $("sstat").textContent = t; };
+const parseNum = s => { const m = /^\s*(-?\d*\.?\d+)\s*([kmb])?\s*$/i.exec(s); return m ? +m[1] * ({k:1e3, m:1e6, b:1e9}[(m[2] || "").toLowerCase()] || 1) : NaN; };
+function rsi14(c){
+  if(c.length < 16) return NaN;
+  let g = 0, l = 0; for(let i = 1; i <= 14; i++){ const d = c[i] - c[i-1]; if(d >= 0) g += d; else l -= d; } g /= 14; l /= 14;
+  for(let i = 15; i < c.length; i++){ const d = c[i] - c[i-1]; g = (g*13 + Math.max(d,0)) / 14; l = (l*13 + Math.max(-d,0)) / 14; }
+  return l === 0 ? 100 : 100 - 100 / (1 + g / l);
+}
+function passes(q, skipRsi){
+  return FILTERS.every(f => {
+    if(f.f === "hi52") return isFinite(q.hi52) && q.high >= q.hi52 - 0.005;
+    if(f.f === "lo52") return isFinite(q.lo52) && q.low <= q.lo52 + 0.005;
+    if(f.f === "rsi" && skipRsi) return true;
+    const v = {price:q.price, chg:q.pct, vol:q.vol, avgvol:q.avg, rsi:q.rsi}[f.f];
+    if(!isFinite(v)) return false;
+    return f.op === ">" ? v > f.v : f.op === "<" ? v < f.v : f.op === ">=" ? v >= f.v : v <= f.v;
+  });
+}
+async function runScreen(){
+  if(scanning){ abortScan = true; return; }
+  const live = hasData(), needRsi = FILTERS.some(f => f.f === "rsi");
+  scanning = true; abortScan = false; $("srun").textContent = "Stop"; $("sres").innerHTML = "";
+  try{
+    if(SRC === "moomoo"){ await runMoomoo(); scanning = false; abortScan = false; $("srun").textContent = "Run"; return; }
+    const syms = await getUniverse();
+    if(live && syms.length > 100 && !confirm(`This scan uses about ${syms.length} API credits and takes roughly ${Math.ceil(syms.length / PER_MIN)} min at ${PER_MIN} credits/min. Continue?`)){ scrStat("Cancelled."); scanning = false; $("srun").textContent = "Run"; return; }
+    scrStat(`Scanning ${syms.length} symbols…`);
+    const qs = {};
+    if(live){ const r = await tdBatch("quote", syms, {}, scrStat); syms.forEach(s => { if(r[s] && r[s].close) qs[s] = normQuote(r[s]); }); }
+    else syms.forEach(s => qs[s] = demoQuote(s));
+    Object.values(qs).forEach(q => { QUOTES[q.sym] = Object.assign({}, QUOTES[q.sym], q); });
+    let pool = Object.values(qs).filter(q => SYM_OK.test(q.sym) && passes(q, true));
+    if(needRsi){
+      if(live){
+        scrStat(`Calculating RSI for ${pool.length} symbols…`);
+        const t = await tdBatch("time_series", pool.map(q => q.sym), {interval:"1day", outputsize:100}, scrStat);
+        pool.forEach(q => { const v = t[q.sym] && t[q.sym].values; q.rsi = v ? rsi14(v.map(x => +x.close).reverse()) : NaN; });
+      }
+      pool = pool.filter(q => passes(q, false));
+    }
+    pool.sort((a, b) => b.pct - a.pct); pool = pool.slice(0, 300);
+    scrStat(`${pool.length} of ${syms.length} match` + (live ? "" : " · demo data (24 sample symbols)") + (abortScan ? " · stopped early" : ""));
+    $("sres").innerHTML = pool.map(q => `<div class="wrow s" data-s="${q.sym}"><span><b>${q.sym}</b></span><span class="${cc(q.pct)}">${fmt(q.price)}</span><span class="${cc(q.pct)}">${pct(q.pct)}</span><span>${big(q.vol)}</span><span>${isFinite(q.rsi) ? q.rsi.toFixed(1) : "–"}</span><button class="rm" data-add="${q.sym}" title="Add to watchlist" aria-label="Add ${q.sym} to watchlist">＋</button></div>`).join("");
+    markWatch();
+  }catch(e){ scrStat("Screener failed: " + e.message); }
+  scanning = false; abortScan = false; $("srun").textContent = "Run";
+}
+const chipText = f => { const d = FIELDS[f.f]; return d.flag ? `${d.l} <b>${d.flag}</b>` : `${d.l} ${OPS[f.op]} <b>${d.big ? big(f.v) : f.v}${d.u || ""}</b>`; };
+function renderChips(){
+  $("fchips").innerHTML = FILTERS.map((f, i) => `<div class="chip"><span>${chipText(f)}</span><button data-i="${i}" aria-label="Remove filter">✕</button></div>`).join("");
+  $("sfilter").textContent = `Filters (${FILTERS.length})`; store.set("td_filters", JSON.stringify(FILTERS));
+  const n = uniCount(), rsi = FILTERS.some(f => f.f === "rsi");
+  if(SRC === "moomoo"){ $("fnote").textContent = "Moomoo screens all US stocks on its own servers, with no API credits. Its volume field is the average daily volume, so Vol and Avg vol both use it."; return; }
+  $("fnote").textContent = n === null
+    ? `Scanning all US stocks takes thousands of API credits (1 per symbol)${rsi ? ", plus more for RSI" : ""}. The scan is paced by the credits per minute above, and you can stop it at any time.`
+    : `Scanning ${n} symbols uses about ${n} API credits${rsi ? ", plus up to " + n + " more for RSI" : ""}, roughly ${Math.ceil(n / PER_MIN)} min at ${PER_MIN} credits/min.`;
+}
+$("ff").innerHTML = Object.entries(FIELDS).map(([k, d]) => `<option value="${k}">${d.l}${d.flag ? " " + d.flag : ""}</option>`).join("");
+$("fo").innerHTML = Object.entries(OPS).map(([k, g]) => `<option value="${k}">${g}</option>`).join("");
+$("ff").onchange = () => { const fl = FIELDS[$("ff").value].flag; $("fo").style.display = $("fv").style.display = fl ? "none" : ""; };
+const closeDlg = () => $("fdlg").classList.remove("open");
+$("frate").onchange = () => { PER_MIN = Math.max(1, Math.min(2000, parseInt($("frate").value) || 8)); $("frate").value = PER_MIN; store.set("td_rate", PER_MIN); renderChips(); };
+$("sfilter").onclick = () => { $("fscope").value = SCOPE; $("frate").value = PER_MIN; renderChips(); $("fdlg").classList.add("open"); };
+$("fscope").onchange = () => { SCOPE = $("fscope").value; store.set("td_scope", SCOPE); renderChips(); };
+$("fchips").onclick = e => { const b = e.target.closest("button"); if(!b) return; FILTERS.splice(+b.dataset.i, 1); renderChips(); };
+$("faddbtn").onclick = () => $("fadd").classList.toggle("open");
+$("fok2").onclick = () => {
+  const f = $("ff").value;
+  if(FIELDS[f].flag) FILTERS.push({f});
+  else { const v = parseNum($("fv").value); if(!isFinite(v)) return; FILTERS.push({f, op:$("fo").value, v}); }
+  $("fv").value = ""; renderChips();
+};
+$("fok").onclick = () => { closeDlg(); runScreen(); };
+$("fclose").onclick = closeDlg;
+$("fdlg").onclick = e => { if(e.target === $("fdlg")) closeDlg(); };
+document.addEventListener("keydown", e => { if(e.key === "Escape") closeDlg(); });
+$("srun").onclick = runScreen;
+$("sres").onclick = e => {
+  const a = e.target.closest("[data-add]");
+  if(a){ const s = a.dataset.add; if(!WATCH.includes(s)){ WATCH.push(s); ensureQuote(s); saveWatch(); markWatch(); } return; }
+  const row = e.target.closest(".wrow"); if(row){ symbol = row.dataset.s; $("sym").value = symbol; markWatch(); load(); }
+};
+/* ---- Moomoo OpenD (through the local bridge) ---- */
+const nv = v => v == null ? NaN : +v;
+async function runMoomoo(){
+  scrStat("Asking Moomoo OpenD (this can take a minute)…");
+  let j;
+  try{
+    const r = await fetch(BRIDGE.replace(/\/$/, "") + "/screen", {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({filters:FILTERS})});
+    j = await r.json();
+  }catch(e){ throw new Error("Cannot reach the bridge at " + BRIDGE + ". Is moomoo_bridge.py running?"); }
+  if(j.error) throw new Error(j.error);
+  const pool = j.rows.filter(q => SYM_OK.test(q.sym));
+  scrStat(`${pool.length} match (Moomoo)`);
+  $("sres").innerHTML = pool.map(q => { const p = nv(q.pct), r = nv(q.rsi);
+    return `<div class="wrow s" data-s="${q.sym}"><span><b>${q.sym}</b></span><span class="${cc(p)}">${fmt(nv(q.price))}</span><span class="${cc(p)}">${pct(p)}</span><span>${big(nv(q.vol))}</span><span>${isFinite(r) ? r.toFixed(1) : "–"}</span><button class="rm" data-add="${q.sym}" title="Add to watchlist" aria-label="Add ${q.sym} to watchlist">＋</button></div>`; }).join("");
+}
+function syncSrc(){
+  const mm = SRC === "moomoo", lab = document.querySelector('label[for="frate"]');
+  $("fsrc").value = SRC; $("fbridge").value = BRIDGE; $("fbridge").style.display = mm ? "" : "none";
+  $("fscope").style.display = $("frate").style.display = lab.style.display = mm ? "none" : "";
+  renderChips();
+}
+$("fsrc").onchange = () => { SRC = $("fsrc").value; store.set("td_src", SRC); syncSrc(); };
+$("fbridge").onchange = () => { BRIDGE = $("fbridge").value.trim() || "http://127.0.0.1:8765"; store.set("td_bridge", BRIDGE); };
+$("sfilter").addEventListener("click", syncSrc);
+syncSrc();
+
+renderChips();
+
+load();
+</script>
+</body>
+</html>
