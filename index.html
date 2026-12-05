@@ -124,7 +124,10 @@ body.nopanel #watch{display:none}
 #fbox select,#fbox input{width:100%;background:transparent;border:1px solid var(--line);border-radius:8px;padding:9px 10px;margin-bottom:8px}
 #fbox select option{background:#141414}
 .chip{display:flex;align-items:center;background:#f0f0f0;color:#131722;border-radius:8px;padding:10px 12px;margin-bottom:6px}
-.chip span{flex:1}.chip b{margin-left:4px}.chip button{color:#131722;padding:0 6px}
+.chip>span:first-child{flex:1}.chip b{margin-left:4px}.chip button{color:#131722;padding:0 6px}
+#fbox .chip select,#fbox .chip input{width:auto;margin:0 0 0 6px;padding:5px 6px;background:#fff;color:#131722;border:1px solid #c9c9c9;border-radius:6px}
+#fbox .chip input{width:80px;font-weight:600}
+.chip .u{margin-left:4px;color:#555}
 #fadd{display:none;gap:6px;margin:8px 0}#fadd.open{display:flex}#fadd select,#fadd input{margin:0}
 #fnote{color:var(--mute);font-size:11px}
 #ffoot{display:flex;align-items:center;gap:10px;padding:12px 18px;border-top:1px solid var(--line)}
@@ -563,12 +566,13 @@ document.addEventListener("keydown", e => {
 });
 
 /* ---- Stock screener ---- */
-const FIELDS = {price:{l:"Price",u:" USD"}, chg:{l:"Chg",u:"%"}, vol:{l:"Vol",big:1}, avgvol:{l:"Avg vol",big:1}, rsi:{l:"RSI, 14"}, hi52:{l:"New high",flag:"52 weeks"}, lo52:{l:"New low",flag:"52 weeks"}};
+const FIELDS = {price:{l:"Price",u:" USD"}, chg:{l:"Chg",u:"%"}, vol:{l:"Vol",big:1}, avgvol:{l:"Avg vol, 10D",big:1}, rsi:{l:"RSI, 14"}, hi52:{l:"New high",flag:"52 weeks"}, lo52:{l:"New low",flag:"52 weeks"}};
 const OPS = {">":">", "<":"<", ">=":"≥", "<=":"≤"};
+const OPLABEL = {">":"> more than", ">=":"≥ at least", "<":"< less than", "<=":"≤ at most"};
 let SRC = store.get("td_src") === "moomoo" ? "moomoo" : "td", BRIDGE = store.get("td_bridge") || "http://127.0.0.1:8765";
 let SCOPE = ["watch","large"].includes(store.get("td_scope")) ? store.get("td_scope") : "all", scanning = false, US_LIST = null;
-let FILTERS = [{f:"price",op:">",v:10},{f:"chg",op:">",v:1.5},{f:"vol",op:">",v:1e6},{f:"rsi",op:"<",v:73},{f:"hi52"},{f:"avgvol",op:">",v:1e6}];
-try{ const sv = store.get("td_filters"); if(sv) FILTERS = JSON.parse(sv).filter(x => FIELDS[x.f]); }catch(e){}
+let FILTERS = [{f:"price",op:">=",v:10},{f:"chg",op:">",v:1.5},{f:"vol",op:">",v:1e6},{f:"rsi",op:"<=",v:73},{f:"hi52"},{f:"avgvol",op:">",v:1e6}];
+try{ const sv = store.get("td_filters2"); if(sv) FILTERS = JSON.parse(sv).filter(x => FIELDS[x.f]); }catch(e){}
 async function getUniverse(){
   if(SCOPE === "watch") return WATCH;
   if(SCOPE === "large" || !hasData()) return LARGE_CAPS;
@@ -629,10 +633,15 @@ async function runScreen(){
   }catch(e){ scrStat("Screener failed: " + e.message); }
   scanning = false; abortScan = false; $("srun").textContent = "Run";
 }
-const chipText = f => { const d = FIELDS[f.f]; return d.flag ? `${d.l} <b>${d.flag}</b>` : `${d.l} ${OPS[f.op]} <b>${d.big ? big(f.v) : f.v}${d.u || ""}</b>`; };
+const chipHtml = (f, i) => {
+  const d = FIELDS[f.f], rm = `<button data-i="${i}" aria-label="Remove filter">✕</button>`;
+  if(d.flag) return `<div class="chip"><span>${d.l} <b>${d.flag}</b></span>${rm}</div>`;
+  const ops = Object.keys(OPS).map(k => `<option value="${k}"${k === f.op ? " selected" : ""}>${OPLABEL[k]}</option>`).join("");
+  return `<div class="chip"><span>${d.l}</span><select data-i="${i}" data-op aria-label="Operator">${ops}</select><input data-i="${i}" data-val value="${d.big ? big(f.v) : f.v}" aria-label="Value"><span class="u">${(d.u || "").trim()}</span>${rm}</div>`;
+};
 function renderChips(){
-  $("fchips").innerHTML = FILTERS.map((f, i) => `<div class="chip"><span>${chipText(f)}</span><button data-i="${i}" aria-label="Remove filter">✕</button></div>`).join("");
-  $("sfilter").textContent = `Filters (${FILTERS.length})`; store.set("td_filters", JSON.stringify(FILTERS));
+  $("fchips").innerHTML = FILTERS.map(chipHtml).join("");
+  $("sfilter").textContent = `Filters (${FILTERS.length})`; store.set("td_filters2", JSON.stringify(FILTERS));
   const n = uniCount(), rsi = FILTERS.some(f => f.f === "rsi");
   if(SRC === "moomoo"){ $("fnote").textContent = "Moomoo screens all US stocks on its own servers, with no API credits. Vol is today's volume and Avg vol is the 10-day average. New high / low 52 weeks is checked afterwards from Moomoo's daily history for the stocks that pass the other filters (uses your Moomoo history quota, about 0.5 s per stock)."; return; }
   $("fnote").textContent = n === null
@@ -640,12 +649,18 @@ function renderChips(){
     : `Scanning ${n} symbols uses about ${n} API credits${rsi ? ", plus up to " + n + " more for RSI" : ""}, roughly ${Math.ceil(n / PER_MIN)} min at ${PER_MIN} credits/min.`;
 }
 $("ff").innerHTML = Object.entries(FIELDS).map(([k, d]) => `<option value="${k}">${d.l}${d.flag ? " " + d.flag : ""}</option>`).join("");
-$("fo").innerHTML = Object.entries(OPS).map(([k, g]) => `<option value="${k}">${g}</option>`).join("");
+$("fo").innerHTML = Object.keys(OPS).map(k => `<option value="${k}">${OPLABEL[k]}</option>`).join("");
 $("ff").onchange = () => { const fl = FIELDS[$("ff").value].flag; $("fo").style.display = $("fv").style.display = fl ? "none" : ""; };
 const closeDlg = () => $("fdlg").classList.remove("open");
 $("frate").onchange = () => { PER_MIN = Math.max(1, Math.min(2000, parseInt($("frate").value) || 8)); $("frate").value = PER_MIN; store.set("td_rate", PER_MIN); renderChips(); };
 $("sfilter").onclick = () => { $("fscope").value = SCOPE; $("frate").value = PER_MIN; renderChips(); $("fdlg").classList.add("open"); };
 $("fscope").onchange = () => { SCOPE = $("fscope").value; store.set("td_scope", SCOPE); renderChips(); };
+$("fchips").onchange = e => {
+  const t = e.target, i = +t.dataset.i; if(!FILTERS[i]) return;
+  if(t.hasAttribute("data-op")) FILTERS[i].op = t.value;
+  else if(t.hasAttribute("data-val")){ const v = parseNum(t.value); if(isFinite(v)) FILTERS[i].v = v; }
+  renderChips();
+};
 $("fchips").onclick = e => { const b = e.target.closest("button"); if(!b) return; FILTERS.splice(+b.dataset.i, 1); renderChips(); };
 $("faddbtn").onclick = () => $("fadd").classList.toggle("open");
 $("fok2").onclick = () => {
