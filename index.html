@@ -256,6 +256,9 @@ const SUB_IND = ["VOL","MACD","RSI","KDJ","CCI","DMI","WR","OBV","ROC","MTM","TR
 const store = {get:k=>{try{return localStorage.getItem(k)||""}catch(e){return ""}},set:(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}}};
 
 let symbol = "AAPL", interval = "1day", activeInd = {}, activeTool = null;
+{ const sv = store.get("td_sym"), iv = store.get("td_int");
+  if(SYM_OK.test(sv)){ symbol = sv; document.getElementById("sym").value = sv; }
+  if(TF.some(t => t[1] === iv)) interval = iv; }
 /* Trend-based Fib extension (TradingView style): click 1 = trend start, 2 = trend end, 3 = pullback end.
    Level price = point 3 + ratio × (point 2 − point 1). Filled bands, labels on the left. */
 const FIB_LEVELS = [[0,"#787b86"],[0.236,"#f23645"],[0.382,"#ff9800"],[0.5,"#4caf50"],[0.618,"#089981"],[0.786,"#00bcd4"],
@@ -488,6 +491,7 @@ let ADJ = store.get("td_adj") === "all" ? "all" : "splits";
 $("adj").value = ADJ;
 $("adj").onchange = () => { ADJ = $("adj").value; store.set("td_adj", ADJ); load(); };
 async function load(){
+  store.set("td_sym", symbol); store.set("td_int", interval);
   status("Loading " + symbol + "…");
   if(shownSymbol !== symbol){ suspend = true; shownSymbol = null; drawn = []; selectedId = null; chart.removeOverlay(); suspend = false; }
   const key = $("key").value.trim();
@@ -596,7 +600,7 @@ $("menu").innerHTML = "<h4>On price chart</h4>" + OVERLAY_IND.map(n => ib(n, 1))
 let IPARAMS = {}, IDEF = {}, DEFLINES = null; try{ IPARAMS = JSON.parse(store.get("td_ipar2") || "{}"); }catch(e){}
 const PLABEL = {SMA:["Length","Weight"], BOLL:["Length","Multiplier"], MACD:["Fast","Slow","Signal"], KDJ:["K period","K smooth","D smooth"], SAR:["Start","Step","Max"],
   MA:["MA 1","MA 2","MA 3","MA 4"], EMA:["EMA 1","EMA 2","EMA 3"], RSI:["RSI 1","RSI 2","RSI 3"], VOL:["MA 1","MA 2","MA 3"], BBI:["MA 1","MA 2","MA 3","MA 4"], WR:["WR 1","WR 2","WR 3"], BIAS:["BIAS 1","BIAS 2","BIAS 3"]};
-const ONE2ONE = ["MA","EMA","RSI","WR","BIAS"];   /* one length = one line, so a line can be dropped by dropping its length */
+const ONE2ONE = ["MA","EMA","RSI","WR","BIAS","VOL"];   /* one length = one line, so a line can be dropped by dropping its length */
 const dlg = document.createElement("div"); dlg.id = "idlg"; document.body.appendChild(dlg);
 const esc = t => String(t).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 let DS = null;   /* dialog state */
@@ -675,7 +679,7 @@ $("menu").onclick = e => {
   const n = b.dataset.n;
   if(activeInd[n]){ chart.removeIndicator(activeInd[n], n); delete activeInd[n]; b.classList.remove("on"); b.parentElement.classList.remove("act"); dlg.classList.remove("open"); }
   else { activeInd[n] = chart.createIndicator(n, b.dataset.o ? true : false, b.dataset.o ? {id:"candle_pane"} : undefined); b.classList.add("on"); b.parentElement.classList.add("act"); initParams(n); }
-  renderDW();
+  store.set("td_inds", JSON.stringify(Object.keys(activeInd))); renderDW();
 };
 function initParams(n){
   const ind = chart.getIndicatorByPaneId(activeInd[n], n); if(!ind) return;
@@ -684,6 +688,13 @@ function initParams(n){
   if(IPARAMS[n]) try{ applyParams(n, IPARAMS[n]); }catch(e){}
 }
 activeInd.VOL = chart.createIndicator("VOL", false); initParams("VOL"); $("menu").querySelector('[data-n="VOL"]').classList.add("on"); $("menu").querySelector('[data-n="VOL"]').parentElement.classList.add("act");
+try{   /* bring back the indicators from the last visit */
+  const saved = JSON.parse(store.get("td_inds") || "null");
+  if(Array.isArray(saved)){
+    const want = saved.filter(n => $("menu").querySelector(`[data-n="${n}"]`));
+    ["VOL", ...want].forEach(n => { if(!!activeInd[n] !== want.includes(n)) $("menu").querySelector(`[data-n="${n}"]`).click(); });
+  }
+}catch(e){}
 
 /* Drawing tools, grouped by category */
 const CATS = [
