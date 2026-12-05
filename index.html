@@ -96,6 +96,15 @@ body.nopanel #watch{display:none}
 .wrow.th{color:var(--mute);font-size:12px;cursor:default;min-height:28px}
 .wrow.s{grid-template-columns:1.05fr 1fr .85fr .85fr .85fr .65fr 22px;font-size:12px}
 .wrow.on{background:var(--panel)}
+.wrow:not(.th):hover{background:#1f232b}
+.wrow.on:hover{background:#262b35}
+.sc{display:flex;align-items:center;gap:8px;min-width:0}
+.lg{position:relative;flex:none;width:24px;height:24px;border-radius:50%;overflow:hidden;display:grid;place-items:center;font:700 11px/1 system-ui,sans-serif;color:#fff;background:hsl(var(--h),45%,38%)}
+.lg img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#fff;border-radius:50%}
+.pill{padding:3px 8px;border-radius:6px;background:#2a2e39;color:#d1d4dc;font-size:12px;font-weight:700;transition:background .12s}
+.wrow:not(.th):hover .pill{background:#363c4a}
+.wrow.on .pill{background:#2962ff;color:#fff}
+
 .wrow .rm{width:22px;height:22px;color:var(--mute);opacity:0;padding:0}
 .wrow:hover .rm{opacity:1}
 #wrefresh{width:28px;height:28px;font-size:16px;color:var(--mute)}
@@ -468,6 +477,8 @@ document.addEventListener("keydown", e => {
 $("key").value = store.get("td_key");
 $("key").onchange = () => { store.set("td_key",$("key").value.trim()); QUOTES = {}; initQuotes(); load(); };
 
+const symCell = sym => { let h = 0; for(const c of sym) h = (h * 31 + c.charCodeAt(0)) % 360;
+  return `<span class="sc"><i class="lg" style="--h:${h}">${sym[0]}<img loading="lazy" alt="" src="https://financialmodelingprep.com/image-stock/${encodeURIComponent(sym)}.png" onerror="this.remove()"></i><b class="pill">${sym}</b></span>`; };
 let WATCH = [];
 try{ WATCH = JSON.parse(store.get("td_watch")).filter(x => SYM_OK.test(x)); }catch(e){}
 if(!WATCH.length) WATCH = [...DEFAULT_WATCH];
@@ -476,7 +487,7 @@ const cc = v => isFinite(v) ? (v >= 0 ? "up" : "down") : "";
 const pct = v => isFinite(v) ? (v >= 0 ? "+" : "−") + fmt(Math.abs(v)) + "%" : "–";
 function markWatch(){
   $("wl").innerHTML = WATCH.map(s => { const q = QUOTES[s] || {}, c = cc(q.chg);
-    return `<div class="wrow${s === symbol ? " on" : ""}" data-s="${s}"><span><b>${s}</b></span><span class="${c}">${fmt(q.price)}</span><span class="${c}">${isFinite(q.chg) ? signed(q.chg) : "–"}</span><span class="${c}">${pct(q.pct)}</span><button class="rm" title="Remove ${s}" aria-label="Remove ${s}">×</button></div>`; }).join("") || '<div class="empty">Add a symbol with +</div>';
+    return `<div class="wrow${s === symbol ? " on" : ""}" data-s="${s}">${symCell(s)}<span class="${c}">${fmt(q.price)}</span><span class="${c}">${isFinite(q.chg) ? signed(q.chg) : "–"}</span><span class="${c}">${pct(q.pct)}</span><button class="rm" title="Remove ${s}" aria-label="Remove ${s}">×</button></div>`; }).join("") || '<div class="empty">Add a symbol with +</div>';
   const has = WATCH.includes(symbol);
   $("star").textContent = has ? "★" : "☆"; $("star").classList.toggle("on", has);
   $("star").title = has ? "Remove from watchlist" : "Add to watchlist";
@@ -630,7 +641,7 @@ async function runScreen(){
     pool.sort((a, b) => b.pct - a.pct); pool = pool.slice(0, 300);
     const ign = FILTERS.some(f => f.f === "ath" || f.f === "age") ? " · ignored: all-time high / listing age (Moomoo source only)" : "";
     scrStat(`${pool.length} of ${syms.length} match` + (live ? "" : " · demo data (24 sample symbols)") + ign + (abortScan ? " · stopped early" : ""));
-    $("sres").innerHTML = pool.map(q => `<div class="wrow s" data-s="${q.sym}"><span><b>${q.sym}</b></span><span class="${cc(q.pct)}">${fmt(q.price)}</span><span class="${cc(q.pct)}">${pct(q.pct)}</span><span>${big(q.vol)}</span><span>${big(q.avg)}</span><span>${isFinite(q.rsi) ? q.rsi.toFixed(1) : "–"}</span><button class="rm" data-add="${q.sym}" title="Add to watchlist" aria-label="Add ${q.sym} to watchlist">＋</button></div>`).join("");
+    $("sres").innerHTML = pool.map(q => `<div class="wrow s" data-s="${q.sym}">${symCell(q.sym)}<span class="${cc(q.pct)}">${fmt(q.price)}</span><span class="${cc(q.pct)}">${pct(q.pct)}</span><span>${big(q.vol)}</span><span>${big(q.avg)}</span><span>${isFinite(q.rsi) ? q.rsi.toFixed(1) : "–"}</span><button class="rm" data-add="${q.sym}" title="Add to watchlist" aria-label="Add ${q.sym} to watchlist">＋</button></div>`).join("");
     markWatch();
   }catch(e){ scrStat("Screener failed: " + e.message); }
   scanning = false; abortScan = false; $("srun").textContent = "Run";
@@ -716,7 +727,7 @@ async function runMoomoo(){
   }
   scrStat(`${pool.length} match (Moomoo)` + note);
   $("sres").innerHTML = pool.map(q => { const p = nv(q.pct), r = nv(q.rsi);
-    return `<div class="wrow s" data-s="${q.sym}"><span><b>${q.sym}</b></span><span class="${cc(p)}">${fmt(nv(q.price))}</span><span class="${cc(p)}">${pct(p)}</span><span>${big(nv(q.vol))}</span><span>${big(q.avg)}</span><span>${isFinite(r) ? r.toFixed(1) : "–"}</span><button class="rm" data-add="${q.sym}" title="Add to watchlist" aria-label="Add ${q.sym} to watchlist">＋</button></div>`; }).join("");
+    return `<div class="wrow s" data-s="${q.sym}">${symCell(q.sym)}<span class="${cc(p)}">${fmt(nv(q.price))}</span><span class="${cc(p)}">${pct(p)}</span><span>${big(nv(q.vol))}</span><span>${big(q.avg)}</span><span>${isFinite(r) ? r.toFixed(1) : "–"}</span><button class="rm" data-add="${q.sym}" title="Add to watchlist" aria-label="Add ${q.sym} to watchlist">＋</button></div>`; }).join("");
 }
 function syncSrc(){
   const mm = SRC === "moomoo", lab = document.querySelector('label[for="frate"]');
