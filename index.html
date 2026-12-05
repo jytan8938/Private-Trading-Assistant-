@@ -752,22 +752,41 @@ function markWatch(){
   $("star").textContent = has ? "★" : "☆"; $("star").classList.toggle("on", has);
   $("star").title = has ? "Remove from watchlist" : "Add to watchlist";
 }
+const useBridge = () => { try{ return CSRC === "moomoo" || SRC === "moomoo"; }catch(e){ return CSRC === "moomoo"; } };   /* SRC is declared further down */
+const hhmm = t => new Date(t).toLocaleTimeString([], {hour:"2-digit", minute:"2-digit"});
+function saveQ(){ const q = {}; WATCH.forEach(s => { if(QUOTES[s] && isFinite(QUOTES[s].price) && QUOTES[s].exch !== "DEMO") q[s] = QUOTES[s]; }); store.set("td_qcache", JSON.stringify({t:Date.now(), q})); }
+let QCACHE_T = 0;
 function initQuotes(){
-  if(!hasData()){ WATCH.forEach(s => QUOTES[s] = demoQuote(s)); $("wstamp").textContent = "Demo data. Enter your Twelve Data key for live quotes."; }
-  else $("wstamp").textContent = "Press ↻ to load quotes (1 credit per symbol).";
+  try{ const c = JSON.parse(store.get("td_qcache") || "null"); if(c && c.q){ Object.assign(QUOTES, c.q); QCACHE_T = c.t || 0; } }catch(e){}
+  const have = WATCH.some(s => QUOTES[s]);
+  if(!hasData() && !have && !useBridge()){ WATCH.forEach(s => QUOTES[s] = demoQuote(s)); $("wstamp").textContent = "Demo data. Enter your Twelve Data key for live quotes."; }
+  else if(have) $("wstamp").textContent = "Saved quotes from " + hhmm(QCACHE_T) + " · updating…";
+  else $("wstamp").textContent = hasData() ? "Press ↻ to load quotes (1 credit per symbol)." : "Press ↻ to load quotes from Moomoo.";
   markWatch();
 }
+async function moomooQuotes(syms){
+  const j = await (await fetch(`${BRIDGE.replace(/\/+$/, "")}/quotes?symbols=${encodeURIComponent(syms.join(","))}`)).json();
+  if(j.error || !j.quotes) throw new Error(j.error || "no quotes");
+  return j.quotes;
+}
 async function refreshWatch(syms = WATCH){
-  if(!hasData()){ initQuotes(); return; }
+  let why = "";
+  if(useBridge()){
+    $("wstamp").textContent = "Updating (Moomoo)…";
+    try{ (await moomooQuotes(syms)).forEach(q => { if(q.price !== null) QUOTES[q.sym] = q; });
+      $("wstamp").textContent = "Updated " + hhmm(Date.now()) + " · Moomoo"; saveQ(); markWatch(); return;
+    }catch(e){ why = e instanceof TypeError ? "bridge not running" : e.message; }
+  }
+  if(!hasData()){ if(why) $("wstamp").textContent = "Could not update: " + why; else initQuotes(); markWatch(); return; }
   $("wstamp").textContent = "Updating…";
   try{
     const r = await tdBatch("quote", syms, {}, t => { $("wstamp").textContent = t; });
     syms.forEach(s => { if(r[s] && r[s].close) QUOTES[s] = normQuote(r[s]); });
-    $("wstamp").textContent = "Updated " + new Date().toLocaleTimeString([], {hour:"2-digit", minute:"2-digit"});
+    $("wstamp").textContent = "Updated " + hhmm(Date.now()) + (why ? " · Twelve Data (" + why + ")" : ""); saveQ();
   }catch(e){ $("wstamp").textContent = "Could not update: " + e.message; }
   markWatch();
 }
-const ensureQuote = s => { if(QUOTES[s]) return; if(hasData()) refreshWatch([s]); else QUOTES[s] = demoQuote(s); };
+const ensureQuote = s => { if(QUOTES[s]) return; if(hasData() || useBridge()) refreshWatch([s]); else QUOTES[s] = demoQuote(s); };
 $("wrefresh").onclick = () => refreshWatch();
 $("wl").onclick = e => {
   const row = e.target.closest(".wrow"); if(!row) return; const s = row.dataset.s;
@@ -785,6 +804,8 @@ $("wadd").onkeydown = e => {
   }
 };
 initQuotes();
+/* Reload the watchlist numbers right after the page opens (free with Moomoo; Twelve Data only for a small list and stale cache) */
+setTimeout(() => { if(useBridge() || (hasData() && WATCH.length <= 20 && Date.now() - QCACHE_T > 5 * 60e3)) refreshWatch(); }, 400);
 
 /* Indicators */
 const ib = (n, o) => `<div class="ib"><button data-n="${n}"${o ? ' data-o="1"' : ""}>${n}</button><button class="gear" data-g="${n}" title="Settings: ${n}" aria-label="${n} settings">⚙</button></div>`;
