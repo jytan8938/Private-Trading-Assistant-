@@ -316,16 +316,28 @@ const ovEvents = () => ({
   onRemoved: e => { drawn = drawn.filter(i => i !== e.overlay.id); if(selectedId === e.overlay.id) selectedId = null; saveDrawings(); }
 });
 const colorProps = c => ({extendData:{color:c}, styles:{line:{color:c}, polygon:{color:c + "33", borderColor:c}, rect:{color:c + "33", borderColor:c}, circle:{color:c + "33", borderColor:c}, text:{color:c}}});
+/* A point drawn to the right of the newest candle has no real candle time, so also remember how many bars past the last candle it sits */
+function savePoint(p){
+  const d = chart.getDataList(), n = d.length, last = n ? d[n - 1].timestamp : 0;
+  const out = {timestamp:p.timestamp, value:p.value};
+  if(isFinite(p.dataIndex) && n && (!isFinite(p.timestamp) || p.timestamp > last)) out.eo = p.dataIndex - (n - 1);
+  return out;
+}
+function restorePoint(p){
+  const d = chart.getDataList(), n = d.length, last = n ? d[n - 1].timestamp : 0;
+  if(isFinite(p.eo) && n) return {dataIndex:(n - 1) + p.eo, value:p.value};
+  return {timestamp:p.timestamp, value:p.value};
+}
 function saveDrawings(){
   if(suspend || !shownSymbol) return;
   const list = [];
-  drawn.forEach(id => { const o = chart.getOverlayById(id); if(o) list.push({name:o.name, color:o.extendData && o.extendData.color, points:o.points.map(p => ({timestamp:p.timestamp, value:p.value}))}); });
+  drawn.forEach(id => { const o = chart.getOverlayById(id); if(o) list.push({name:o.name, color:o.extendData && o.extendData.color, points:o.points.map(p => savePoint(p))}); });
   store.set("draw_" + shownSymbol, JSON.stringify(list));
   refreshDW();
 }
 function restoreDrawings(){
   let list = []; try{ list = JSON.parse(store.get("draw_" + symbol) || "[]"); }catch(e){}
-  list.forEach(d => { const id = chart.createOverlay({name:d.name, points:d.points, ...ovEvents(), ...ovProps(), ...(d.color ? colorProps(d.color) : {})}); if(id) drawn.push(id); });
+  list.forEach(d => { const id = chart.createOverlay({name:d.name, points:d.points.map(restorePoint), ...ovEvents(), ...ovProps(), ...(d.color ? colorProps(d.color) : {})}); if(id) drawn.push(id); });
 }
 function centerNow(){ try{ chart.resize(); chart.setOffsetRightDistance(Math.max(40, ($("chart").clientWidth - 70) / 2)); chart.scrollToRealTime(); }catch(e){} }
 let centerTok = 0;
