@@ -490,6 +490,7 @@ async function evShow(i, anchor){
     h += `<div class="h">REVENUE</div>`;
     if(fut) h += `<div class="r"><span>Estimate</span><b>${money(revE)}</b></div>`;
     else{ const up = rev !== null && revE !== null && rev >= revE; h += `<div class="r"><span>Reported</span><b>${money(rev)}</b></div><div class="r"><span>Estimate</span><b>${money(revE)}</b></div><div class="r ${up ? "up" : "dn"}"><span>Surprise</span><b>${sur(rev, revE, money)}</b></div>`; }
+    if(fut) h += `<div class="mute">${e.src === "estimate" ? "Estimated from last year's report date. Moomoo has no confirmed date yet." : "Date from Moomoo's earnings calendar."}</div>`;
     if(!fut && eps === null && epsE === null) h += `<div class="mute">Moomoo has no EPS / revenue figures for this date.</div>`;
     evcard.innerHTML = h; place();
   };
@@ -522,7 +523,7 @@ async function refreshEvents(){
   };
   (j.earnings || []).forEach(x => put("E", x.d, {period:x.period, ptype:x.pt}, false));
   (j.dividends || []).forEach(x => put("D", x.d, {a:x.a, pay:x.pay}, false));
-  if(j.next) put("N", j.next.d, {period:j.next.period, ptype:j.next.pt, eps:j.next.eps, rev:j.next.rev}, true);
+  if(j.next) put("N", j.next.d, {period:j.next.period, ptype:j.next.pt, eps:j.next.eps, rev:j.next.rev, src:j.next.src}, true);
   EVDATA = list; evRender();
 }
 $("evb").classList.toggle("on", EVON);
