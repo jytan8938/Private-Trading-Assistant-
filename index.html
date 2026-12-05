@@ -25,15 +25,25 @@ button:hover{background:var(--line)}
 #menu .gear{display:none;width:26px;height:26px;padding:0;color:var(--mute);font-size:14px}
 #menu .ib.act .gear{display:block}
 #menu .gear:hover{color:var(--accent)}
-#iset{position:fixed;z-index:30;display:none;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:12px;width:220px;box-shadow:0 8px 24px #0008}
-#iset.open{display:block}
-#iset h4{margin:0 0 8px;font-size:13px}
-#iset label{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:6px 0;color:var(--mute);font-size:12px}
-#iset input{width:80px;background:var(--bg);border:1px solid var(--line);border-radius:4px;padding:4px 6px;text-align:right;color:var(--text)}
-#iset input:focus{border-color:var(--accent);outline:none}
-#iset .acts{display:flex;gap:6px;justify-content:flex-end;margin-top:10px}
-#iset .acts button{padding:5px 12px;border:1px solid var(--line)}
-#iset .acts button.ok{background:var(--accent);border-color:var(--accent);color:#fff}
+#idlg{position:fixed;inset:0;z-index:40;display:none;align-items:center;justify-content:center;background:#0009}
+#idlg.open{display:flex}
+#idlg .box{width:min(400px,92vw);background:#141414;border:1px solid var(--line);border-radius:14px;padding:18px 20px;box-shadow:0 12px 40px #000a}
+#idlg .hd{display:flex;justify-content:space-between;align-items:center;font-size:16px;margin-bottom:10px}
+#idlg .hd button{width:28px;height:28px;color:var(--mute)}
+#idlg .tabs{display:flex;gap:18px;border-bottom:1px solid var(--line);margin-bottom:10px}
+#idlg .tabs button{padding:6px 2px;color:var(--mute);font-weight:600;border-radius:0;border-bottom:2px solid transparent;margin-bottom:-1px}
+#idlg .tabs button.on{color:var(--text);border-bottom-color:var(--text)}
+#idlg .bd{min-height:150px}
+#idlg label.r{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:9px 0;color:#b2b5be}
+#idlg label.r input[type=number],#idlg label.r input[type=text]{width:120px;background:transparent;border:1px solid #333;border-radius:10px;padding:8px 10px;color:var(--text)}
+#idlg label.r input:focus{border-color:var(--accent);outline:none}
+#idlg input[type=color]{width:34px;height:26px;border:0;background:none;padding:0;cursor:pointer}
+#idlg .ck{display:flex;align-items:center;gap:8px}
+#idlg .ck em{color:var(--mute);font-style:normal}
+#idlg .mute{color:var(--mute);font-size:12px;margin-top:8px}
+#idlg .ft{display:flex;gap:8px;align-items:center;margin-top:14px}
+#idlg .ft button{padding:8px 16px;border:1px solid #333;border-radius:10px}
+#idlg .ft button.ok{background:#e8e8e8;color:#111;border-color:#e8e8e8;font-weight:600}
 #top{grid-area:top;display:flex;align-items:center;gap:6px;padding:0 10px;border-bottom:1px solid var(--line);background:var(--bg)}
 #sym{width:110px;background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:5px 8px;text-transform:uppercase;font-weight:600}
 .tf button{padding:5px 8px;color:var(--mute)}
@@ -583,47 +593,95 @@ initQuotes();
 const ib = (n, o) => `<div class="ib"><button data-n="${n}"${o ? ' data-o="1"' : ""}>${n}</button><button class="gear" data-g="${n}" title="Settings: ${n}" aria-label="${n} settings">⚙</button></div>`;
 $("menu").innerHTML = "<h4>On price chart</h4>" + OVERLAY_IND.map(n => ib(n, 1)).join("")
   + "<h4>Separate panel</h4>" + SUB_IND.map(n => ib(n, 0)).join("");
-let IPARAMS = {}, IDEF = {}; try{ IPARAMS = JSON.parse(store.get("td_ipar") || "{}"); }catch(e){}
+let IPARAMS = {}, IDEF = {}, DEFLINES = null; try{ IPARAMS = JSON.parse(store.get("td_ipar2") || "{}"); }catch(e){}
 const PLABEL = {SMA:["Length","Weight"], BOLL:["Length","Multiplier"], MACD:["Fast","Slow","Signal"], KDJ:["K period","K smooth","D smooth"], SAR:["Start","Step","Max"],
-  MA:["MA 1","MA 2","MA 3","MA 4"], EMA:["EMA 1","EMA 2","EMA 3"], RSI:["RSI 1","RSI 2","RSI 3"], VOL:["MA 1","MA 2","MA 3"], BBI:["MA 1","MA 2","MA 3","MA 4"]};
-const iset = document.createElement("div"); iset.id = "iset"; document.body.appendChild(iset);
-function openSet(n, anchor){
+  MA:["MA 1","MA 2","MA 3","MA 4"], EMA:["EMA 1","EMA 2","EMA 3"], RSI:["RSI 1","RSI 2","RSI 3"], VOL:["MA 1","MA 2","MA 3"], BBI:["MA 1","MA 2","MA 3","MA 4"], WR:["WR 1","WR 2","WR 3"], BIAS:["BIAS 1","BIAS 2","BIAS 3"]};
+const ONE2ONE = ["MA","EMA","RSI","WR","BIAS"];   /* one length = one line, so a line can be dropped by dropping its length */
+const dlg = document.createElement("div"); dlg.id = "idlg"; document.body.appendChild(dlg);
+const esc = t => String(t).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+let DS = null;   /* dialog state */
+function openSet(n){
   const ind = activeInd[n] && chart.getIndicatorByPaneId(activeInd[n], n); if(!ind) return;
-  const cur = ind.calcParams || [];
-  if(!cur.length){ iset.innerHTML = `<h4>${n}</h4><div style="color:var(--mute);font-size:12px">This indicator has no settings.</div>`; }
-  else iset.innerHTML = `<h4>${n} settings</h4>` + cur.map((v, i) => `<label>${(PLABEL[n] || [])[i] || "Length " + (i + 1)}<input type="number" step="any" min="0" data-i="${i}" value="${v}"></label>`).join("")
-    + `<div class="acts"><button data-act="reset">Reset</button><button class="ok" data-act="ok">Apply</button></div>`;
-  iset.dataset.n = n;
-  const r = anchor.getBoundingClientRect(); iset.style.top = Math.min(r.top, innerHeight - 260) + "px"; iset.style.left = Math.min(r.right + 6, innerWidth - 236) + "px";
-  iset.classList.add("open");
+  const def = IDEF[n] || {p:(ind.calcParams || []).slice(), name:ind.shortName || n};
+  const one = ONE2ONE.includes(n), cur = (ind.calcParams || []).slice(), saved = IPARAMS[n] || {};
+  const lines = (ind.figures || []).filter(f => f.type === "line");
+  const dc = i => (DEFLINES && DEFLINES[i] && DEFLINES[i].color) || "#2962ff";
+  const colorFor = i => { const k = one ? (saved.keep ? saved.keep.indexOf(i) : i) : i; return (k >= 0 && saved.c && saved.c[k]) || dc(i); };
+  /* rows: one per default length for 1:1 indicators (hidden ones unchecked), otherwise one per current length */
+  const rows = one ? def.p.map((v, i) => { const k = saved.keep ? saved.keep.indexOf(i) : (i < cur.length ? i : -1); return {v: k >= 0 ? cur[k] : v, on: k >= 0, c: colorFor(i)}; })
+                   : cur.map((v, i) => ({v, on:true, c:colorFor(i)}));
+  DS = {n, one, rows, name: saved.name || "", lineCount: lines.length, tab:"in"};
+  drawDlg(); dlg.classList.add("open");
 }
-function setParams(n, vals){
-  chart.overrideIndicator({name:n, calcParams:vals}, activeInd[n]);
-  if(JSON.stringify(vals) === JSON.stringify(IDEF[n])) delete IPARAMS[n]; else IPARAMS[n] = vals;
-  store.set("td_ipar", JSON.stringify(IPARAMS)); renderDW();
+function drawDlg(){
+  const {n, one, rows, tab} = DS, lab = i => (PLABEL[n] || [])[i] || "Length " + (i + 1);
+  let body;
+  if(tab === "in") body = `<label class="r">Name<input type="text" data-nm placeholder="${esc(n)}" value="${esc(DS.name)}"></label>` +
+    (rows.length ? rows.map((r, i) => `<label class="r">${lab(i)}<input type="number" step="any" min="0" data-i="${i}" value="${r.v}"></label>`).join("") : '<div class="mute">No lengths to edit.</div>');
+  else body = rows.slice(0, one ? rows.length : Math.max(DS.lineCount, 0)).map((r, i) => `<label class="r"><span class="ck"><input type="checkbox" data-on="${i}"${r.on ? " checked" : ""}${one ? "" : " disabled checked"}> ${lab(i)} <em>${esc(r.v)}</em></span><input type="color" data-c="${i}" value="${/^#[0-9a-f]{6}$/i.test(r.c) ? r.c : "#2962ff"}"></label>`).join("")
+    + (one ? '<div class="mute">Untick a line to remove it from the chart.</div>' : '<div class="mute">Colours only. This indicator\'s lines can\'t be removed.</div>');
+  dlg.innerHTML = `<div class="box"><div class="hd"><b>${esc(n)}</b><button data-x aria-label="Close">✕</button></div>
+    <div class="tabs"><button data-t="in" class="${tab === "in" ? "on" : ""}">Inputs</button><button data-t="st" class="${tab === "st" ? "on" : ""}">Style</button></div>
+    <div class="bd">${body}</div><div class="ft"><button data-act="reset">Defaults</button><span style="flex:1"></span><button data-x>Cancel</button><button class="ok" data-act="ok">Ok</button></div></div>`;
 }
-iset.onclick = e => {
-  e.stopPropagation(); const b = e.target.closest("button[data-act]"); if(!b) return; const n = iset.dataset.n;
-  if(b.dataset.act === "reset") setParams(n, IDEF[n].slice());
-  else{ const vals = [...iset.querySelectorAll("input")].map(x => parseFloat(x.value)); if(vals.some(v => !isFinite(v) || v <= 0)) return; setParams(n, vals); }
-  iset.classList.remove("open");
+function readDlg(){   /* keep what the user typed when switching tabs */
+  dlg.querySelectorAll("[data-i]").forEach(x => { const v = parseFloat(x.value); if(isFinite(v)) DS.rows[+x.dataset.i].v = v; });
+  dlg.querySelectorAll("[data-on]").forEach(x => { if(!x.disabled) DS.rows[+x.dataset.on].on = x.checked; });
+  dlg.querySelectorAll("[data-c]").forEach(x => { DS.rows[+x.dataset.c].c = x.value; });
+  const nm = dlg.querySelector("[data-nm]"); if(nm) DS.name = nm.value.trim();
+}
+function applyParams(n, st){   /* st = {p, keep, c, name} */
+  const dflt = IDEF[n];
+  chart.overrideIndicator({name:n, calcParams:st.p, shortName: st.name || dflt.name}, activeInd[n]);
+  const base = DEFLINES || [], lines = base.map((l, i) => Object.assign({}, l, st.c && st.c[i] ? {color:st.c[i]} : {}));
+  chart.overrideIndicator({name:n, styles:{lines}}, activeInd[n]);
+}
+function setParams(n, st){
+  applyParams(n, st);
+  const isDef = JSON.stringify(st.p) === JSON.stringify(IDEF[n].p) && !st.name && !(st.c && st.c.length);
+  if(isDef) delete IPARAMS[n]; else IPARAMS[n] = st;
+  store.set("td_ipar2", JSON.stringify(IPARAMS)); renderDW();
+}
+dlg.onclick = e => {
+  const t = e.target;
+  if(t === dlg || t.closest("[data-x]")){ dlg.classList.remove("open"); return; }
+  const tb = t.closest("[data-t]"); if(tb){ readDlg(); DS.tab = tb.dataset.t; drawDlg(); return; }
+  const b = t.closest("button[data-act]"); if(!b) return;
+  const n = DS.n;
+  if(b.dataset.act === "reset"){ setParams(n, {p:IDEF[n].p.slice(), keep:null, c:null, name:""}); dlg.classList.remove("open"); return; }
+  readDlg();
+  const keepIdx = DS.one ? DS.rows.map((r, i) => i).filter(i => DS.rows[i].on) : DS.rows.map((r, i) => i);
+  const p = keepIdx.map(i => DS.rows[i].v);
+  if(!p.length || p.some(v => !isFinite(v) || v <= 0)) return;
+  setParams(n, {p, keep:DS.one ? keepIdx : null, c:keepIdx.map(i => DS.rows[i].c), name:DS.name});
+  dlg.classList.remove("open");
 };
-iset.onkeydown = e => { if(e.key === "Enter") iset.querySelector(".ok") && iset.querySelector(".ok").click(); };
-document.addEventListener("click", e => { if(!e.target.closest("#iset") && !e.target.closest(".gear")) iset.classList.remove("open"); });
+dlg.onkeydown = e => { if(e.key === "Enter" && e.target.tagName === "INPUT" && e.target.type !== "color") dlg.querySelector(".ok").click(); if(e.key === "Escape") dlg.classList.remove("open"); };
+/* the small ⚙ and ✕ shown on each indicator's label inside the chart */
+const ICON = (id, ch, ml) => ({id, position:"left", marginLeft:ml, marginTop:3, marginRight:0, marginBottom:0, paddingLeft:3, paddingTop:1, paddingRight:3, paddingBottom:1,
+  size:12, color:"#787b86", activeColor:"#d1d4dc", backgroundColor:"rgba(0,0,0,0)", activeBackgroundColor:"rgba(41,98,255,.35)", fontFamily:"Arial", icon:ch});
+try{ chart.setStyles({indicator:{tooltip:{icons:[ICON("ind_set", "⚙", 8), ICON("ind_del", "✕", 2)]}}}); }catch(e){}
+try{ chart.subscribeAction("onTooltipIconClick", d => {
+  const name = d.indicatorName || d.name || Object.keys(activeInd).find(k => activeInd[k] === d.paneId), id = d.iconId || d.id;
+  if(!name || !activeInd[name]) return;
+  if(id === "ind_set") openSet(name);
+  else if(id === "ind_del"){ const btn = $("menu").querySelector(`[data-n="${name}"]`); if(btn) btn.click(); }
+}); }catch(e){}
 $("ind").onclick = e => { e.stopPropagation(); $("menu").classList.toggle("open"); };
-document.addEventListener("click", e => { if(!e.target.closest("#menu") && !e.target.closest("#iset")) $("menu").classList.remove("open"); });
+document.addEventListener("click", e => { if(!e.target.closest("#menu")) $("menu").classList.remove("open"); });
 $("menu").onclick = e => {
   const b = e.target.closest("button"); if(!b) return;
-  if(b.dataset.g){ e.stopPropagation(); openSet(b.dataset.g, b); return; }
+  if(b.dataset.g){ e.stopPropagation(); openSet(b.dataset.g); return; }
   const n = b.dataset.n;
-  if(activeInd[n]){ chart.removeIndicator(activeInd[n], n); delete activeInd[n]; b.classList.remove("on"); b.parentElement.classList.remove("act"); iset.classList.remove("open"); }
+  if(activeInd[n]){ chart.removeIndicator(activeInd[n], n); delete activeInd[n]; b.classList.remove("on"); b.parentElement.classList.remove("act"); dlg.classList.remove("open"); }
   else { activeInd[n] = chart.createIndicator(n, b.dataset.o ? true : false, b.dataset.o ? {id:"candle_pane"} : undefined); b.classList.add("on"); b.parentElement.classList.add("act"); initParams(n); }
   renderDW();
 };
 function initParams(n){
   const ind = chart.getIndicatorByPaneId(activeInd[n], n); if(!ind) return;
-  if(!IDEF[n]) IDEF[n] = (ind.calcParams || []).slice();
-  if(IPARAMS[n]) chart.overrideIndicator({name:n, calcParams:IPARAMS[n]}, activeInd[n]);
+  if(!DEFLINES) DEFLINES = JSON.parse(JSON.stringify(chart.getStyles().indicator.lines || []));
+  if(!IDEF[n]) IDEF[n] = {p:(ind.calcParams || []).slice(), name:ind.shortName || n};
+  if(IPARAMS[n]) try{ applyParams(n, IPARAMS[n]); }catch(e){}
 }
 activeInd.VOL = chart.createIndicator("VOL", false); initParams("VOL"); $("menu").querySelector('[data-n="VOL"]').classList.add("on"); $("menu").querySelector('[data-n="VOL"]').parentElement.classList.add("act");
 
