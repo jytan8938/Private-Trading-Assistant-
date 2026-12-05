@@ -634,7 +634,7 @@ function renderChips(){
   $("fchips").innerHTML = FILTERS.map((f, i) => `<div class="chip"><span>${chipText(f)}</span><button data-i="${i}" aria-label="Remove filter">✕</button></div>`).join("");
   $("sfilter").textContent = `Filters (${FILTERS.length})`; store.set("td_filters", JSON.stringify(FILTERS));
   const n = uniCount(), rsi = FILTERS.some(f => f.f === "rsi");
-  if(SRC === "moomoo"){ $("fnote").textContent = "Moomoo screens all US stocks on its own servers, with no API credits. Vol is today's volume and Avg vol is the 10-day average. New high / low 52 weeks is checked afterwards with Twelve Data (1 credit per remaining stock) and needs your Twelve Data key."; return; }
+  if(SRC === "moomoo"){ $("fnote").textContent = "Moomoo screens all US stocks on its own servers, with no API credits. Vol is today's volume and Avg vol is the 10-day average. New high / low 52 weeks is checked afterwards from Moomoo's daily history for the stocks that pass the other filters (uses your Moomoo history quota, about 0.5 s per stock)."; return; }
   $("fnote").textContent = n === null
     ? `Scanning all US stocks takes thousands of API credits (1 per symbol)${rsi ? ", plus more for RSI" : ""}. The scan is paced by the credits per minute above, and you can stop it at any time.`
     : `Scanning ${n} symbols uses about ${n} API credits${rsi ? ", plus up to " + n + " more for RSI" : ""}, roughly ${Math.ceil(n / PER_MIN)} min at ${PER_MIN} credits/min.`;
@@ -677,8 +677,8 @@ async function runMoomoo(){
   let pool = j.rows.filter(q => SYM_OK.test(q.sym)).map(q => ({sym:q.sym, price:nv(q.price), pct:nv(q.pct), vol:nv(q.vol), rsi:nv(q.rsi)}));
   /* Moomoo cannot filter on 52-week highs/lows, so check the remaining stocks with Twelve Data quotes */
   const need52 = FILTERS.filter(f => f.f === "hi52" || f.f === "lo52");
-  let note = "";
-  if(need52.length){
+  let note = j.note ? " · " + j.note : "";
+  if(need52.length && !j.checked52){
     if(!hasData()) note = " · ignored: 52-week filter (needs your Twelve Data key)";
     else if(pool.length > 40 && !confirm(`${pool.length} stocks passed the other filters. Checking the 52-week high/low uses ${pool.length} Twelve Data credits (about ${Math.ceil(pool.length / PER_MIN)} min at ${PER_MIN}/min). Continue?`)) note = " · 52-week filter skipped";
     else{
