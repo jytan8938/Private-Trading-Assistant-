@@ -293,7 +293,13 @@ function restoreDrawings(){
   let list = []; try{ list = JSON.parse(store.get("draw_" + symbol) || "[]"); }catch(e){}
   list.forEach(d => { const id = chart.createOverlay({name:d.name, points:d.points, ...ovEvents(), ...ovProps(), ...(d.color ? colorProps(d.color) : {})}); if(id) drawn.push(id); });
 }
-function centerLast(){ try{ chart.setOffsetRightDistance(Math.max(40, ($("chart").clientWidth - 70) / 2)); chart.scrollToRealTime(); }catch(e){} }
+function centerNow(){ try{ chart.resize(); chart.setOffsetRightDistance(Math.max(40, ($("chart").clientWidth - 70) / 2)); chart.scrollToRealTime(); }catch(e){} }
+let centerTok = 0;
+function centerLast(){   /* the chart finishes laying out after new data arrives, so re-apply the centering a few times */
+  const tok = ++centerTok; centerNow();
+  requestAnimationFrame(() => { if(tok === centerTok) centerNow(); });
+  [80, 250, 600].forEach(ms => setTimeout(() => { if(tok === centerTok) centerNow(); }, ms));
+}
 function afterData(){ if(shownSymbol !== symbol){ restoreDrawings(); shownSymbol = symbol; } centerLast(); hoverIdx = null; renderDW(); }
 
 /* ---- Stock info card ---- */
