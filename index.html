@@ -915,7 +915,7 @@ const CATS = [
   ["Lines","╱",[["straightLine","Trend line"],["rayLine","Ray"],["segment","Segment"],["horizontalStraightLine","Horizontal line"],
     ["verticalStraightLine","Vertical line"],["parallelStraightLine","Parallel channel"],["priceChannelLine","Price channel"]]],
   ["Fibonacci","Fib",[["fibExtension","Trend-based Fib extension"],["fibonacciLine","Fib retracement"]]],
-  ["Shapes and patterns","▭",[["rect","Rectangle"],["circle","Circle"],["abcd","ABCD pattern"],["threeWaves","Three waves"],["gannBox","Gann box"]]],
+  ["Shapes and patterns","▭",[["rect","Rectangle"],["_measure","Measure box"],["circle","Circle"],["abcd","ABCD pattern"],["threeWaves","Three waves"],["gannBox","Gann box"]]],
   ["Text","T",[["simpleAnnotation","Annotation"]]]
 ];
 $("tools").innerHTML = CATS.map(([n,ic],i)=>`<button class="cat" data-c="${i}" title="${n}" aria-label="${n}">${ic}</button>`).join("")
@@ -947,6 +947,7 @@ $("tools").onclick = e => {
 };
 fly.onclick = e => {
   const b = e.target.closest("button[data-id]"); if(!b) return;
+  if(b.dataset.id === "_measure"){ closeFly(); clearOn(); window.startMeasure && window.startMeasure(); return; }
   closeFly(); clearOn();
   const cat = $("tools").querySelector(`[data-c="${b.dataset.c}"]`); cat.classList.add("on");
   chart.createOverlay({name:b.dataset.id, ...ovEvents(), ...ovProps(), onDrawEnd:e=>{ cat.classList.remove("on"); drawn.push(e.overlay.id); saveDrawings(); }});
@@ -1022,6 +1023,7 @@ document.addEventListener("click", e => { if(!e.target.closest("#fly")) closeFly
     closeFly(); clearOn(); clearMeasure();
     cap.style.display = "block"; setOn("measure"); step = 0;
   }
+  window.startMeasure = startMeasure;
   function finish(){
     step = 0; cap.style.display = "none"; setOn(null);
     if(!A || !B || (A.i === B.i && A.v === B.v)){ clearMeasure(); return; }
