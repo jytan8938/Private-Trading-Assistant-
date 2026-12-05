@@ -94,7 +94,7 @@ body.nopanel #watch{display:none}
 .wrow{display:grid;grid-template-columns:1.25fr 1fr .85fr .9fr 22px;align-items:center;padding-left:12px;min-height:34px;font-variant-numeric:tabular-nums;border-bottom:1px solid var(--line);cursor:pointer}
 .wrow>span:not(:first-child){text-align:right}
 .wrow.th{color:var(--mute);font-size:12px;cursor:default;min-height:28px}
-.wrow.s{grid-template-columns:1.1fr 1fr .9fr .9fr .7fr 22px}
+.wrow.s{grid-template-columns:1.05fr 1fr .85fr .85fr .85fr .65fr 22px;font-size:12px}
 .wrow.on{background:var(--panel)}
 .wrow .rm{width:22px;height:22px;color:var(--mute);opacity:0;padding:0}
 .wrow:hover .rm{opacity:1}
@@ -167,7 +167,7 @@ body.nopanel #watch{display:none}
   <div id="pscr" class="rp" hidden>
     <div id="sh"><h3>Stock Screener</h3><button id="sfilter">Filters</button><button id="srun">Run</button></div>
     <div id="sstat">Set your filters, then press Run.</div>
-    <div class="wrow th s"><span>Symbol</span><span>Last</span><span>Chg%</span><span>Vol</span><span>RSI</span><span></span></div>
+    <div class="wrow th s"><span>Symbol</span><span>Last</span><span>Chg%</span><span>Vol</span><span>Avg 10D</span><span>RSI</span><span></span></div>
     <div id="sres"></div>
   </div>
 </div>
@@ -628,7 +628,7 @@ async function runScreen(){
     }
     pool.sort((a, b) => b.pct - a.pct); pool = pool.slice(0, 300);
     scrStat(`${pool.length} of ${syms.length} match` + (live ? "" : " · demo data (24 sample symbols)") + (abortScan ? " · stopped early" : ""));
-    $("sres").innerHTML = pool.map(q => `<div class="wrow s" data-s="${q.sym}"><span><b>${q.sym}</b></span><span class="${cc(q.pct)}">${fmt(q.price)}</span><span class="${cc(q.pct)}">${pct(q.pct)}</span><span>${big(q.vol)}</span><span>${isFinite(q.rsi) ? q.rsi.toFixed(1) : "–"}</span><button class="rm" data-add="${q.sym}" title="Add to watchlist" aria-label="Add ${q.sym} to watchlist">＋</button></div>`).join("");
+    $("sres").innerHTML = pool.map(q => `<div class="wrow s" data-s="${q.sym}"><span><b>${q.sym}</b></span><span class="${cc(q.pct)}">${fmt(q.price)}</span><span class="${cc(q.pct)}">${pct(q.pct)}</span><span>${big(q.vol)}</span><span>${big(q.avg)}</span><span>${isFinite(q.rsi) ? q.rsi.toFixed(1) : "–"}</span><button class="rm" data-add="${q.sym}" title="Add to watchlist" aria-label="Add ${q.sym} to watchlist">＋</button></div>`).join("");
     markWatch();
   }catch(e){ scrStat("Screener failed: " + e.message); }
   scanning = false; abortScan = false; $("srun").textContent = "Run";
@@ -697,7 +697,7 @@ async function runMoomoo(){
     }
   }catch(e){ throw new Error(e instanceof TypeError ? "Cannot reach the bridge at " + BRIDGE + ". Is moomoo_bridge.py running?" : e.message); }
   if(j.error) throw new Error(j.error);
-  let pool = j.rows.filter(q => SYM_OK.test(q.sym)).map(q => ({sym:q.sym, price:nv(q.price), pct:nv(q.pct), vol:nv(q.vol), rsi:nv(q.rsi)}));
+  let pool = j.rows.filter(q => SYM_OK.test(q.sym)).map(q => ({sym:q.sym, price:nv(q.price), pct:nv(q.pct), vol:nv(q.vol), avg:nv(q.avg), rsi:nv(q.rsi)}));
   /* Moomoo cannot filter on 52-week highs/lows, so check the remaining stocks with Twelve Data quotes */
   const need52 = FILTERS.filter(f => f.f === "hi52" || f.f === "lo52");
   let note = j.note ? " · " + j.note : "";
@@ -714,7 +714,7 @@ async function runMoomoo(){
   }
   scrStat(`${pool.length} match (Moomoo)` + note);
   $("sres").innerHTML = pool.map(q => { const p = nv(q.pct), r = nv(q.rsi);
-    return `<div class="wrow s" data-s="${q.sym}"><span><b>${q.sym}</b></span><span class="${cc(p)}">${fmt(nv(q.price))}</span><span class="${cc(p)}">${pct(p)}</span><span>${big(nv(q.vol))}</span><span>${isFinite(r) ? r.toFixed(1) : "–"}</span><button class="rm" data-add="${q.sym}" title="Add to watchlist" aria-label="Add ${q.sym} to watchlist">＋</button></div>`; }).join("");
+    return `<div class="wrow s" data-s="${q.sym}"><span><b>${q.sym}</b></span><span class="${cc(p)}">${fmt(nv(q.price))}</span><span class="${cc(p)}">${pct(p)}</span><span>${big(nv(q.vol))}</span><span>${big(q.avg)}</span><span>${isFinite(r) ? r.toFixed(1) : "–"}</span><button class="rm" data-add="${q.sym}" title="Add to watchlist" aria-label="Add ${q.sym} to watchlist">＋</button></div>`; }).join("");
 }
 function syncSrc(){
   const mm = SRC === "moomoo", lab = document.querySelector('label[for="frate"]');
