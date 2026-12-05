@@ -17,6 +17,11 @@ button:hover{background:var(--line)}
 #top select:hover{border-color:#434a5c;background-color:#252a37}
 #top select:focus-visible{border-color:var(--accent);outline:none}
 #top select option{background:var(--panel);color:var(--text)}
+#ftl{position:absolute;inset:0;z-index:5;pointer-events:none;overflow:hidden}
+#ftl .ft{position:absolute;width:0;color:#787b86;font-size:12px}
+#ftl .ft i{position:absolute;left:0;top:0;width:1px;height:6px;background:#434a5c}
+#ftl .ft span{position:absolute;left:0;top:9px;transform:translateX(-50%);white-space:nowrap}
+#fxl{position:absolute;z-index:7;display:none;pointer-events:none;transform:translateX(-50%);background:#2962ff;color:#fff;font-size:12px;padding:3px 6px;border-radius:3px;white-space:nowrap}
 #evl{position:absolute;inset:0;z-index:6;pointer-events:none;overflow:hidden}
 #evl .ev{position:absolute;left:0;top:0;width:26px;height:26px;padding:0;border-radius:0;background:none;pointer-events:auto;cursor:pointer;transition:filter .12s;will-change:transform}
 #evl .ev:hover{background:none;filter:brightness(1.35) drop-shadow(0 0 4px #fff3)}
@@ -387,7 +392,7 @@ function evFuture(ds, n, last){   /* bars past the newest candle for a date in t
   return null;   /* intraday charts: no future marker */
 }
 function evLayout(){
-  const d = chart.getDataList(); if(!d.length || !EVDATA.length){ evl.innerHTML = ""; return; }
+  const d = chart.getDataList(); if(!d.length || !EVDATA.length) return;
   let sz; try{ sz = chart.getSize("candle_pane", "main"); }catch(e){} if(!sz || !isFinite(sz.height)) sz = {left:0, top:0, width:$("chart").clientWidth - 70, height:$("chart").clientHeight * 0.62};
   const y = sz.top + sz.height - 30, w = sz.width;
   evl.querySelectorAll(".ev").forEach(el => {
@@ -399,8 +404,52 @@ function evLayout(){
   });
 }
 let evSig = "";
+/* Future timeline: the chart draws time labels only under existing candles, so continue the axis to the right edge ourselves */
+const ftl = document.createElement("div"); ftl.id = "ftl"; $("chartwrap").appendChild(ftl);
+const fxl = document.createElement("div"); fxl.id = "fxl"; $("chartwrap").appendChild(fxl);
+function axisBox(){
+  let a; try{ a = chart.getSize("x_axis_pane", "root"); }catch(e){}
+  return a && isFinite(a.height) && a.height > 8 ? {top:a.top, h:a.height} : {top:$("chart").clientHeight - 24, h:24};
+}
+function mainBox(){
+  let z; try{ z = chart.getSize("candle_pane", "main"); }catch(e){}
+  return z && isFinite(z.width) ? z : {left:0, top:0, width:$("chart").clientWidth - 70, height:$("chart").clientHeight * 0.62};
+}
+const FUT_OK = () => interval === "1day" || interval === "1week" || interval === "1month";
+function stepDate(t){   /* next bar's date: weekday / week / month */
+  if(interval === "1day"){ do{ t.setUTCDate(t.getUTCDate() + 1); }while(t.getUTCDay() === 0 || t.getUTCDay() === 6); }
+  else if(interval === "1week") t.setUTCDate(t.getUTCDate() + 7);
+  else t.setUTCMonth(t.getUTCMonth() + 1);
+  return t;
+}
+const iso = t => `${t.getUTCFullYear()}-${String(t.getUTCMonth() + 1).padStart(2, "0")}-${String(t.getUTCDate()).padStart(2, "0")}`;
+function fLayout(){
+  ftl.innerHTML = ""; if(!FUT_OK()) return;
+  const d = chart.getDataList(), n = d.length; if(!n) return;
+  let lastX, bs; try{ lastX = chart.convertToPixel({dataIndex:n - 1, value:0}, {paneId:"candle_pane"}).x; bs = chart.getBarSpace().bar; }catch(e){ return; }
+  const m = mainBox(), ax = axisBox(), W = m.width + (m.left || 0);
+  if(!isFinite(lastX) || !(bs > 0)) return;
+  const t = new Date(d[n - 1].timestamp); let prev = t.getUTCMonth(), lastTick = lastX - 40, html = "";
+  for(let k = 1; k < 900 && lastX + k * bs < W - 24; k++){
+    stepDate(t); const mo = t.getUTCMonth();
+    if(mo !== prev){ prev = mo; const x = lastX + k * bs;
+      if(x - lastTick >= 62){ lastTick = x;
+        html += `<div class="ft" style="left:${x}px;top:${ax.top}px;height:${ax.h}px"><i></i><span>${mo === 0 ? t.getUTCFullYear() : t.getUTCFullYear() + "-" + String(mo + 1).padStart(2, "0")}</span></div>`; } }
+  }
+  ftl.innerHTML = html;
+}
+$("chartwrap").addEventListener("mousemove", e => {
+  if(!FUT_OK()){ fxl.style.display = "none"; return; }
+  const d = chart.getDataList(), n = d.length, r = $("chart").getBoundingClientRect(); if(!n) return;
+  let lastX, bs; try{ lastX = chart.convertToPixel({dataIndex:n - 1, value:0}, {paneId:"candle_pane"}).x; bs = chart.getBarSpace().bar; }catch(err){ return; }
+  const x = e.clientX - r.left, k = Math.round((x - lastX) / bs), m = mainBox();
+  if(k < 1 || x > m.width + (m.left || 0) || k > 900){ fxl.style.display = "none"; return; }
+  const t = new Date(d[n - 1].timestamp); for(let i = 0; i < k; i++) stepDate(t);
+  const ax = axisBox(); fxl.textContent = iso(t); fxl.style.cssText = `display:block;left:${lastX + k * bs}px;top:${ax.top + Math.max(0, (ax.h - 22) / 2)}px`;
+});
+$("chartwrap").addEventListener("mouseleave", () => { fxl.style.display = "none"; });
 (function evLoop(){
-  try{ const d = chart.getDataList(), n = d.length; if(n && EVDATA.length){ const px = chart.convertToPixel({dataIndex:n - 1, value:0}, {paneId:"candle_pane"}), sg = Math.round(px.x) + "|" + chart.getBarSpace().bar + "|" + $("chart").clientWidth + "|" + $("chart").clientHeight + "|" + n; if(sg !== evSig){ evSig = sg; evLayout(); } } }catch(e){}
+  try{ const d = chart.getDataList(), n = d.length; if(n){ const px = chart.convertToPixel({dataIndex:n - 1, value:0}, {paneId:"candle_pane"}), sg = Math.round(px.x) + "|" + chart.getBarSpace().bar + "|" + $("chart").clientWidth + "|" + $("chart").clientHeight + "|" + n + "|" + interval; if(sg !== evSig){ evSig = sg; evLayout(); fLayout(); } } }catch(e){}
   requestAnimationFrame(evLoop);
 })();
 function evRender(){
