@@ -28,6 +28,8 @@ button:hover{background:var(--line)}
 #tools{grid-area:tools;border-right:1px solid var(--line);display:flex;flex-direction:column;align-items:center;gap:2px;padding:6px 0;overflow:auto}
 #tools button{width:36px;height:36px;font-size:15px;color:var(--text)}
 #tools button.on{background:var(--accent)}
+#colorbtn{width:36px;height:30px;display:grid;place-items:center}
+#colorbtn input{width:24px;height:24px;border:0;padding:0;background:none;cursor:pointer}
 #tools .gap{flex:1;min-height:8px}
 #tools button.cat{position:relative}
 #tools button.cat::after{content:"";position:absolute;right:3px;bottom:3px;border:3px solid transparent;border-right-color:var(--mute);border-bottom-color:var(--mute)}
@@ -151,6 +153,7 @@ body.nopanel #watch{display:none}
   <button id="star" title="Add to watchlist" aria-label="Add to watchlist">☆</button>
   <div class="sep"></div>
   <div class="tf" id="tf"></div>
+  <select id="adj" title="Price adjustment" aria-label="Price adjustment"><option value="splits">Splits only</option><option value="all">Dividend adjusted</option></select>
   <div class="sep"></div>
   <button id="ind">Indicators</button>
   <div id="menu"></div>
@@ -265,6 +268,9 @@ const $ = id => document.getElementById(id), status = m => $("status").textConte
 
 /* ---- Drawings: tracked, selectable, saved per symbol ---- */
 let drawn = [], selectedId = null, shownSymbol = null, suspend = false;
+let MAGNET = store.get("td_magnet") || "normal", HIDE = false, LOCK = false;   /* normal | weak_magnet | strong_magnet */
+const ovProps = () => ({mode:MAGNET, visible:!HIDE, lock:LOCK});
+const ovAll = fn => drawn.forEach(id => { try{ chart.overrideOverlay(Object.assign({id}, fn)); }catch(e){} });
 const refreshDW = () => { if(!$("pdw").hidden) renderDW(); };
 const ovEvents = () => ({
   onDrawing: () => { refreshDW(); },
@@ -274,16 +280,17 @@ const ovEvents = () => ({
   onPressedMoveEnd: () => { saveDrawings(); },
   onRemoved: e => { drawn = drawn.filter(i => i !== e.overlay.id); if(selectedId === e.overlay.id) selectedId = null; saveDrawings(); }
 });
+const colorProps = c => ({extendData:{color:c}, styles:{line:{color:c}, polygon:{color:c + "33", borderColor:c}, rect:{color:c + "33", borderColor:c}, circle:{color:c + "33", borderColor:c}, text:{color:c}}});
 function saveDrawings(){
   if(suspend || !shownSymbol) return;
   const list = [];
-  drawn.forEach(id => { const o = chart.getOverlayById(id); if(o) list.push({name:o.name, points:o.points.map(p => ({timestamp:p.timestamp, value:p.value}))}); });
+  drawn.forEach(id => { const o = chart.getOverlayById(id); if(o) list.push({name:o.name, color:o.extendData && o.extendData.color, points:o.points.map(p => ({timestamp:p.timestamp, value:p.value}))}); });
   store.set("draw_" + shownSymbol, JSON.stringify(list));
   refreshDW();
 }
 function restoreDrawings(){
   let list = []; try{ list = JSON.parse(store.get("draw_" + symbol) || "[]"); }catch(e){}
-  list.forEach(d => { const id = chart.createOverlay({name:d.name, points:d.points, ...ovEvents()}); if(id) drawn.push(id); });
+  list.forEach(d => { const id = chart.createOverlay({name:d.name, points:d.points, ...ovEvents(), ...ovProps(), ...(d.color ? colorProps(d.color) : {})}); if(id) drawn.push(id); });
 }
 function centerLast(){ try{ chart.setOffsetRightDistance(Math.max(40, ($("chart").clientWidth - 70) / 2)); chart.scrollToRealTime(); }catch(e){} }
 function afterData(){ if(shownSymbol !== symbol){ restoreDrawings(); shownSymbol = symbol; } centerLast(); hoverIdx = null; renderDW(); }
@@ -436,13 +443,16 @@ function demoData(n=500){
     out.push({timestamp:t+i*864e5,open:o,high:h,low:l,close:c,volume:1e6+Math.random()*2e6});p=c}
   return out;
 }
+let ADJ = store.get("td_adj") === "all" ? "all" : "splits";
+$("adj").value = ADJ;
+$("adj").onchange = () => { ADJ = $("adj").value; store.set("td_adj", ADJ); load(); };
 async function load(){
   status("Loading " + symbol + "…");
   if(shownSymbol !== symbol){ suspend = true; shownSymbol = null; drawn = []; selectedId = null; chart.removeOverlay(); suspend = false; }
   const key = $("key").value.trim();
   if(!key && !PROXY_URL){ chart.applyNewData(demoData()); exch = ""; afterData(); showInfo(""); status("Demo data. Enter a Twelve Data key to load real quotes."); return; }
   try{
-    const qs = `symbol=${encodeURIComponent(symbol)}&interval=${interval}&outputsize=1000&order=asc`;
+    const qs = `symbol=${encodeURIComponent(symbol)}&interval=${interval}&outputsize=1000&order=asc&adjust=${ADJ}`;
     const url = PROXY_URL ? `${PROXY_URL}?${qs}` : `https://api.twelvedata.com/time_series?${qs}&apikey=${encodeURIComponent(key)}`;
     const j = await (await fetch(url)).json();
     if(j.status==="error" || !j.values) throw new Error(j.message || "No data returned");
@@ -549,12 +559,26 @@ const CATS = [
   ["Text","T",[["simpleAnnotation","Annotation"]]]
 ];
 $("tools").innerHTML = CATS.map(([n,ic],i)=>`<button class="cat" data-c="${i}" title="${n}" aria-label="${n}">${ic}</button>`).join("")
-  + `<div class="gap"></div><button data-id="_undo" title="Remove last drawing" aria-label="Remove last drawing">↶</button><button data-id="_clear" title="Clear all drawings" aria-label="Clear all drawings">🗑</button>`;
+  + `<div class="gap"></div><button data-id="_magnet" title="Magnet: snap to candle high/low/open/close" aria-label="Magnet"></button><button data-id="_hide" title="Hide / show all drawings" aria-label="Hide drawings">👁</button><button data-id="_lock" title="Lock / unlock all drawings" aria-label="Lock drawings">🔓</button><label id="colorbtn" title="Colour of the selected drawing"><input type="color" id="dcol" value="#2962ff" aria-label="Drawing colour"></label><button data-id="_undo" title="Remove last drawing" aria-label="Remove last drawing">↶</button><button data-id="_clear" title="Clear all drawings" aria-label="Clear all drawings">🗑</button>`;
+function syncTools(){
+  const q = id => $("tools").querySelector(`[data-id="${id}"]`);
+  q("_magnet").textContent = MAGNET === "normal" ? "🧲" : MAGNET === "weak_magnet" ? "🧲w" : "🧲s";
+  q("_magnet").classList.toggle("on", MAGNET !== "normal"); q("_magnet").title = "Magnet: " + (MAGNET === "normal" ? "off" : MAGNET === "weak_magnet" ? "weak (snaps when near a candle)" : "strong (always snaps)") + " - click to change";
+  q("_hide").classList.toggle("on", HIDE); q("_hide").textContent = HIDE ? "🙈" : "👁";
+  q("_lock").classList.toggle("on", LOCK); q("_lock").textContent = LOCK ? "🔒" : "🔓";
+}
+$("dcol").onclick = e => e.stopPropagation();
+$("dcol").oninput = () => { if(!selectedId) return; chart.overrideOverlay(Object.assign({id:selectedId}, colorProps($("dcol").value))); };
+$("dcol").onchange = () => saveDrawings();
+syncTools();
 const fly = document.createElement("div"); fly.id = "fly"; document.body.appendChild(fly);
 const clearOn = () => [...$("tools").children].forEach(x=>x.classList.remove("on"));
 const closeFly = () => fly.classList.remove("open");
 $("tools").onclick = e => {
   const b = e.target.closest("button"); if(!b) return; e.stopPropagation();
+  if(b.dataset.id==="_magnet"){ MAGNET = MAGNET === "normal" ? "weak_magnet" : MAGNET === "weak_magnet" ? "strong_magnet" : "normal"; store.set("td_magnet", MAGNET); ovAll({mode:MAGNET}); syncTools(); return; }
+  if(b.dataset.id==="_hide"){ HIDE = !HIDE; ovAll({visible:!HIDE}); syncTools(); return; }
+  if(b.dataset.id==="_lock"){ LOCK = !LOCK; ovAll({lock:LOCK}); syncTools(); return; }
   if(b.dataset.id==="_clear"){ drawn=[]; chart.removeOverlay(); saveDrawings(); closeFly(); return; }
   if(b.dataset.id==="_undo"){ const last=drawn.pop(); if(last) chart.removeOverlay({id:last}); saveDrawings(); closeFly(); return; }
   const i = b.dataset.c, [name,,items] = CATS[i];
@@ -565,7 +589,7 @@ fly.onclick = e => {
   const b = e.target.closest("button[data-id]"); if(!b) return;
   closeFly(); clearOn();
   const cat = $("tools").querySelector(`[data-c="${b.dataset.c}"]`); cat.classList.add("on");
-  chart.createOverlay({name:b.dataset.id, ...ovEvents(), onDrawEnd:e=>{ cat.classList.remove("on"); drawn.push(e.overlay.id); saveDrawings(); }});
+  chart.createOverlay({name:b.dataset.id, ...ovEvents(), ...ovProps(), onDrawEnd:e=>{ cat.classList.remove("on"); drawn.push(e.overlay.id); saveDrawings(); }});
 };
 document.addEventListener("click", e => { if(!e.target.closest("#fly")) closeFly(); });
 document.addEventListener("keydown", e => { if(e.key==="Escape"){ closeFly(); clearOn(); } });
