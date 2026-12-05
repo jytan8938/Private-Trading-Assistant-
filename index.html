@@ -210,7 +210,7 @@ body.nopanel #watch{display:none}
   <select id="adj" title="Price adjustment" aria-label="Price adjustment"><option value="splits">Splits only</option><option value="all">Dividend adjusted</option></select>
   <div class="sep"></div>
   <button id="ind">Indicators</button>
-  <span id="ver" title="Page build" style="margin-left:auto;color:#434a5c;font-size:11px">build 2026-12-05 f</span>
+  <span id="ver" title="Page build" style="margin-left:auto;color:#787b86;font-size:11px">build f</span>
   <div id="menu"></div>
   <input id="key" placeholder="Twelve Data key" aria-label="Twelve Data API key" type="password">
 </div>
@@ -410,7 +410,9 @@ const ftl = document.createElement("div"); ftl.id = "ftl"; $("chartwrap").append
 const fxl = document.createElement("div"); fxl.id = "fxl"; $("chartwrap").appendChild(fxl);
 function axisBox(){
   let a; try{ a = chart.getSize("x_axis_pane", "root"); }catch(e){}
-  return a && isFinite(a.height) && a.height > 8 ? {top:a.top, h:a.height} : {top:$("chart").clientHeight - 24, h:24};
+  const H = $("chart").clientHeight;
+  if(a && isFinite(a.height) && a.height > 8 && a.height < 60) return {top:H - a.height, h:a.height};
+  return {top:H - 22, h:22};
 }
 function mainBox(){
   let z; try{ z = chart.getSize("candle_pane", "main"); }catch(e){}
@@ -424,12 +426,13 @@ function stepDate(t){   /* next bar's date: weekday / week / month */
   return t;
 }
 const iso = t => `${t.getUTCFullYear()}-${String(t.getUTCMonth() + 1).padStart(2, "0")}-${String(t.getUTCDate()).padStart(2, "0")}`;
+const dbg = t => { const v = $("ver"); if(v) v.textContent = "build f · " + t; };
 function fLayout(){
-  ftl.innerHTML = ""; if(!FUT_OK()) return;
+  ftl.innerHTML = ""; if(!FUT_OK()){ dbg("timeline off (intraday)"); return; }
   const d = chart.getDataList(), n = d.length; if(!n) return;
-  let lastX, bs; try{ lastX = chart.convertToPixel({dataIndex:n - 1, value:0}, {paneId:"candle_pane"}).x; bs = chart.getBarSpace().bar; }catch(e){ return; }
+  let lastX, bs; try{ lastX = chart.convertToPixel({dataIndex:n - 1, value:0}, {paneId:"candle_pane"}).x; bs = chart.getBarSpace().bar; }catch(e){ dbg("no pixel API: " + e.message); return; }
   const m = mainBox(), ax = axisBox(), W = m.width + (m.left || 0);
-  if(!isFinite(lastX) || !(bs > 0)) return;
+  if(!isFinite(lastX) || !(bs > 0)){ dbg("bad geometry " + lastX + "/" + bs); return; }
   const t = new Date(d[n - 1].timestamp); let prev = t.getUTCMonth(), lastTick = lastX - 40, html = "";
   for(let k = 1; k < 900 && lastX + k * bs < W - 24; k++){
     stepDate(t); const mo = t.getUTCMonth();
@@ -438,6 +441,7 @@ function fLayout(){
         html += `<div class="ft" style="left:${x}px;top:${ax.top}px;height:${ax.h}px"><i></i><span>${mo === 0 ? t.getUTCFullYear() : t.getUTCFullYear() + "-" + String(mo + 1).padStart(2, "0")}</span></div>`; } }
   }
   ftl.innerHTML = html;
+  dbg(`ticks ${ftl.children.length} · lastX ${Math.round(lastX)} · bar ${bs} · W ${Math.round(W)} · axis ${Math.round(ax.top)}/${Math.round(ax.h)}`);
 }
 $("chartwrap").addEventListener("mousemove", e => {
   if(!FUT_OK()){ fxl.style.display = "none"; return; }
@@ -450,7 +454,7 @@ $("chartwrap").addEventListener("mousemove", e => {
 });
 $("chartwrap").addEventListener("mouseleave", () => { fxl.style.display = "none"; });
 (function evLoop(){
-  try{ const d = chart.getDataList(), n = d.length; if(n){ const px = chart.convertToPixel({dataIndex:n - 1, value:0}, {paneId:"candle_pane"}), sg = Math.round(px.x) + "|" + chart.getBarSpace().bar + "|" + $("chart").clientWidth + "|" + $("chart").clientHeight + "|" + n + "|" + interval; if(sg !== evSig){ evSig = sg; evLayout(); fLayout(); } } }catch(e){ if(!window.__evErr){ window.__evErr = 1; console.error("timeline/markers:", e); status("Timeline error: " + e.message); } }
+  try{ const d = chart.getDataList(), n = d.length; if(n){ const px = chart.convertToPixel({dataIndex:n - 1, value:0}, {paneId:"candle_pane"}), sg = Math.round(px.x) + "|" + chart.getBarSpace().bar + "|" + $("chart").clientWidth + "|" + $("chart").clientHeight + "|" + n + "|" + interval; if(sg !== evSig){ evSig = sg; evLayout(); fLayout(); } } }catch(e){ console.error("timeline/markers:", e); dbg("ERR " + e.message); }
   requestAnimationFrame(evLoop);
 })();
 function evRender(){
