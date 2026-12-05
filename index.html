@@ -17,6 +17,8 @@ button:hover{background:var(--line)}
 #top select:hover{border-color:#434a5c;background-color:#252a37}
 #top select:focus-visible{border-color:var(--accent);outline:none}
 #top select option{background:var(--panel);color:var(--text)}
+#evb{height:28px;padding:0 10px;border:1px solid var(--line);border-radius:6px;font-size:12px;font-weight:700;color:var(--mute)}
+#evb.on{color:#26a69a;border-color:#26a69a55}
 #top select{font-size:12px;font-weight:600;height:28px}
 #menu .ib{display:flex;align-items:center;border-radius:4px}
 #menu .ib:hover{background:var(--line)}
@@ -185,6 +187,7 @@ body.nopanel #watch{display:none}
   <div class="sep"></div>
   <div class="tf" id="tf"></div>
   <select id="csrc" title="Chart data source" aria-label="Chart data source"><option value="td">Chart: Twelve Data</option><option value="moomoo">Chart: Moomoo</option></select>
+  <button id="evb" title="Show earnings (E), dividend (D) and next-earnings (~E) markers. Needs the Moomoo bridge." aria-label="Event markers">E·D</button>
   <select id="adj" title="Price adjustment" aria-label="Price adjustment"><option value="splits">Splits only</option><option value="all">Dividend adjusted</option></select>
   <div class="sep"></div>
   <button id="ind">Indicators</button>
@@ -346,7 +349,49 @@ function centerLast(){   /* the chart finishes laying out after new data arrives
   requestAnimationFrame(() => { if(tok === centerTok) centerNow(); });
   [80, 250, 600].forEach(ms => setTimeout(() => { if(tok === centerTok) centerNow(); }, ms));
 }
-function afterData(){ if(shownSymbol !== symbol){ restoreDrawings(); shownSymbol = symbol; } centerLast(); hoverIdx = null; renderDW(); }
+function afterData(){ if(shownSymbol !== symbol){ restoreDrawings(); shownSymbol = symbol; } centerLast(); hoverIdx = null; renderDW(); refreshEvents(); }
+
+/* ---- Earnings (E), dividend (D) and next-earnings (~E) markers along the bottom of the price chart ---- */
+let EVON = store.get("td_ev") !== "0", EVFAIL = 0, evTok = 0;
+klinecharts.registerOverlay({name:"evMark", totalStep:2, lock:true, needDefaultPointFigure:false, needDefaultXAxisFigure:false, needDefaultYAxisFigure:false,
+  createPointFigures: ({overlay, coordinates, bounding}) => {
+    if(!coordinates.length) return [];
+    const ex = overlay.extendData || {}, k = ex.k, x = coordinates[0].x + (ex.dx || 0), y = bounding.height - 18;
+    const col = k === "D" ? "#2962ff" : k === "~E" ? "#c026d3" : "#26a69a";
+    const txt = {type:"text", ignoreEvent:true, attrs:{x, y, text:k, align:"center", baseline:"middle"}, styles:{color:col, size:11, weight:"bold", family:"Arial"}};
+    if(k === "D") return [{type:"circle", ignoreEvent:true, attrs:{x, y, r:10}, styles:{style:"stroke_fill", color:"#131722", borderColor:col, borderSize:2}}, txt];
+    return [{type:"rect", ignoreEvent:true, attrs:{x:x - 11, y:y - 10, width:22, height:20}, styles:{style:"stroke_fill", color:"#131722", borderColor:col, borderSize:2, borderRadius:5}}, txt];
+  }});
+function evFuture(ds, d, n, last){   /* bars past the newest candle for a date in the future; null when unknown */
+  const t = Date.parse(ds + "T00:00:00Z"); if(!isFinite(t) || t <= last) return null;
+  if(interval === "1day"){ let c = 0; for(let x = last; x < t; x += 864e5){ const wd = new Date(x + 864e5).getUTCDay(); if(wd !== 0 && wd !== 6) c++; } return c > 0 && c < 260 ? n - 1 + c : null; }
+  if(interval === "1week"){ const c = Math.ceil((t - last) / (7 * 864e5)); return c < 60 ? n - 1 + c : null; }
+  if(interval === "1month"){ const a = new Date(last), b = new Date(t), c = (b.getUTCFullYear() - a.getUTCFullYear()) * 12 + b.getUTCMonth() - a.getUTCMonth(); return c > 0 && c < 24 ? n - 1 + c : null; }
+  return null;   /* intraday charts: no future marker */
+}
+async function refreshEvents(){
+  const tok = ++evTok, sym = symbol;
+  try{ chart.removeOverlay({groupId:"ev"}); }catch(e){}
+  if(!EVON || EVFAIL > 2 || !(CSRC === "moomoo" || SRC === "moomoo")) return;
+  let j; try{ j = await (await fetch(`${BRIDGE.replace(/\/+$/, "")}/events?symbol=${encodeURIComponent(sym)}`)).json(); }catch(e){ EVFAIL++; return; }
+  if(tok !== evTok || sym !== symbol || !j || j.error) return;
+  EVFAIL = 0;
+  const d = chart.getDataList(); if(!d.length) return;
+  const n = d.length, first = d[0].timestamp, last = d[n - 1].timestamp, seen = {};
+  const put = (k, ds, future) => {
+    const t = Date.parse(ds + "T00:00:00Z"); if(!isFinite(t)) return;
+    const pt = future ? (() => { const i = evFuture(ds, d, n, last); return i === null ? null : {dataIndex:i, value:0}; })()
+                      : (t < first - 864e5 || t > last + 864e5 ? null : {timestamp:t, value:0});
+    if(!pt) return;
+    const key = ds, dx = (seen[key] = (seen[key] || 0) + 1) > 1 ? 24 * (seen[key] - 1) : 0;
+    chart.createOverlay({name:"evMark", groupId:"ev", points:[pt], extendData:{k, dx}, lock:true});
+  };
+  (j.earnings || []).forEach(ds => put("E", ds, false));
+  (j.dividends || []).forEach(x => put("D", x.d, false));
+  if(j.next) put("~E", j.next, true);
+}
+$("evb").classList.toggle("on", EVON);
+$("evb").onclick = () => { EVON = !EVON; store.set("td_ev", EVON ? "1" : "0"); EVFAIL = 0; $("evb").classList.toggle("on", EVON); refreshEvents(); };
 
 /* ---- Stock info card ---- */
 const fmt = n => (n === "" || n === null || n === undefined || !isFinite(n)) ? "–" : (+n).toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2});
@@ -737,7 +782,7 @@ $("tools").onclick = e => {
   if(b.dataset.id==="_magnet"){ MAGNET = MAGNET === "normal" ? "weak_magnet" : MAGNET === "weak_magnet" ? "strong_magnet" : "normal"; store.set("td_magnet", MAGNET); ovAll({mode:MAGNET}); syncTools(); return; }
   if(b.dataset.id==="_hide"){ HIDE = !HIDE; ovAll({visible:!HIDE}); syncTools(); return; }
   if(b.dataset.id==="_lock"){ LOCK = !LOCK; ovAll({lock:LOCK}); syncTools(); return; }
-  if(b.dataset.id==="_clear"){ drawn=[]; chart.removeOverlay(); saveDrawings(); closeFly(); return; }
+  if(b.dataset.id==="_clear"){ drawn=[]; chart.removeOverlay(); saveDrawings(); refreshEvents(); closeFly(); return; }
   if(b.dataset.id==="_undo"){ const last=drawn.pop(); if(last) chart.removeOverlay({id:last}); saveDrawings(); closeFly(); return; }
   const i = b.dataset.c, [name,,items] = CATS[i];
   fly.innerHTML = `<h4>${name}</h4>` + items.map(([id,t])=>`<button data-id="${id}" data-c="${i}">${t}</button>`).join("");
