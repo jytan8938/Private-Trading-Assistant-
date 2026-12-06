@@ -200,6 +200,8 @@ body.nopanel #watch{display:none}
 .evs b{font-weight:600;color:var(--text)}
 .erm{display:inline-flex;align-items:center;gap:4px;margin-top:5px;font-size:11px;font-weight:600;padding:2px 8px;border-radius:12px}
 .erm.over{background:#ff980022;color:#ffb74d}.erm.under{background:#2962ff22;color:#6ea0ff}.erm.match{background:#ffffff14;color:var(--mute)}
+.ekey{color:#ffb74d;font-size:12px}.erow.minor .enm>span:last-child{font-weight:400;color:var(--mute)}
+#eall{margin-left:auto;border-style:dashed!important}
 .ecd{font-size:11px;color:#6ea0ff;white-space:nowrap}
 #sh{display:flex;align-items:center;gap:6px;border-bottom:1px solid var(--line);padding-right:8px}
 #sh h3{margin:0;padding:12px;font-size:13px;font-weight:600;flex:1}
@@ -268,7 +270,7 @@ body.nopanel #watch{display:none}
   </div>
   <div id="peco" class="rp" hidden>
     <div id="eh"><h3>Economic calendar</h3><button id="erefresh" title="Refresh" aria-label="Refresh">↻</button></div>
-    <div id="echips"><button data-k="all" class="on">All</button><button data-k="cpi">CPI</button><button data-k="nfp">Non-Farm</button><button data-k="fomc">FOMC</button><button data-k="rate">Fed rate</button></div>
+    <div id="echips"><button data-k="all" class="on">All</button><button data-k="cpi">CPI</button><button data-k="nfp">Non-Farm</button><button data-k="fomc">FOMC</button><button data-k="rate">Fed rate</button><button id="eall" title="Show or hide the minor CPI releases (index levels, n.s.a, Cleveland)"></button></div>
     <div id="estat">Press ↻ to load events from Moomoo.</div>
     <div id="elist"></div>
   </div>
@@ -1450,7 +1452,8 @@ load();
 
 /* ---- Economic calendar tab (CPI, Non-Farm, FOMC, Fed rate) from the Moomoo bridge ---- */
 (function(){
-  let EV = [], KIND = "all", loadedAt = 0;
+  let EV = [], KIND = "all", loadedAt = 0, ALLCPI = store.get("td_econall") === "1";
+  const isKey = e => e.kind !== "cpi" || /^\s*(core\s+)?cpi\s*\(\s*(yoy|mom)\s*\)\s*$/i.test(String(e.title));
   const NAME = {cpi:"CPI", nfp:"NFP", fomc:"FOMC", rate:"Fed rate"};
   const ok = v => v && v !== "--" ? v : "–";
   const num = v => { if(v == null) return null; const m = String(v).replace(/,/g, "").match(/^\s*([-+−]?\d*\.?\d+)\s*([KMBT%]?)/i); if(!m) return null;
@@ -1464,7 +1467,9 @@ load();
   };
   const dayKey = t => { const d = new Date(t); return d.getFullYear() + "-" + d.getMonth() + "-" + d.getDate(); };
   function render(){
-    const now = Date.now(), list = EV.filter(e => KIND === "all" || e.kind === KIND);
+    const now = Date.now(), list = EV.filter(e => (KIND === "all" || e.kind === KIND) && (ALLCPI || isKey(e)));
+    const minor = EV.filter(e => (KIND === "all" || e.kind === KIND) && !isKey(e)).length;
+    $("eall").style.display = minor ? "" : "none"; $("eall").textContent = ALLCPI ? "Hide minor CPI" : `+ ${minor} minor CPI`;
     if(!list.length){ $("elist").innerHTML = ""; return; }
     let html = "", cur = "";
     const t0 = new Date(); t0.setHours(0, 0, 0, 0);
@@ -1478,8 +1483,8 @@ load();
       const past = e.ts < now, mins = Math.round((e.ts - now) / 6e4);
       const cd = past ? "" : mins < 60 ? `in ${mins}m` : mins < 1440 ? `in ${Math.floor(mins / 60)}h` : "";
       const hasVals = e.kind !== "fomc" || ok(e.prev) !== "–" || ok(e.fcst) !== "–";
-      html += `<div class="erow${past ? " past" : ""}"><div class="etm">${new Date(e.ts).toLocaleTimeString([], {hour:"2-digit", minute:"2-digit", hour12:false})}</div>
-        <div class="ebd"><div class="enm"><span class="etag k-${e.kind}">${NAME[e.kind]}</span><span>${String(e.title).replace(/</g, "&lt;")}</span></div>
+      html += `<div class="erow${past ? " past" : ""}${isKey(e) ? "" : " minor"}"><div class="etm">${new Date(e.ts).toLocaleTimeString([], {hour:"2-digit", minute:"2-digit", hour12:false})}</div>
+        <div class="ebd"><div class="enm"><span class="etag k-${e.kind}">${NAME[e.kind]}</span><span>${String(e.title).replace(/</g, "&lt;")}</span>${e.kind === "cpi" && isKey(e) ? `<span class="ekey" title="Key release">★</span>` : ""}</div>
         ${hasVals ? `<div class="evs"><span>Prev <b>${ok(e.prev)}</b></span><span>Fcst <b>${ok(e.fcst)}</b></span><span>Actual <b>${ok(e.actual)}</b></span></div>${remark(e)}` : ""}</div>
         <div class="ecd">${cd}</div></div>`;
     });
@@ -1503,7 +1508,7 @@ load();
   }
   window.econLoad = () => load(false);
   $("erefresh").onclick = () => load(true);
-  $("echips").onclick = e => { const b = e.target.closest("button"); if(!b) return; KIND = b.dataset.k; [...$("echips").children].forEach(x => x.classList.toggle("on", x === b)); render.scrolled = false; render(); };
+  $("echips").onclick = e => { const b = e.target.closest("button"); if(!b) return; if(b.id === "eall"){ ALLCPI = !ALLCPI; store.set("td_econall", ALLCPI ? "1" : "0"); render.scrolled = false; render(); return; } KIND = b.dataset.k; [...$("echips").children].forEach(x => x.classList.toggle("on", x === b)); render.scrolled = false; render(); };
   setInterval(() => { if(!$("peco").hidden) { if(Date.now() - loadedAt > 300000) load(true); else render(); } }, 60000);
 })();
 </script>
