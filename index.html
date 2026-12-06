@@ -39,6 +39,9 @@ button:hover{background:var(--line)}
 #evcard .mute{margin-top:8px;color:var(--mute);font-size:11px}
 #evb{height:28px;padding:0 10px;border:1px solid var(--line);border-radius:6px;font-size:12px;font-weight:700;color:var(--mute)}
 #evb.on{color:#26a69a;border-color:#26a69a55}
+#liveb{height:28px;padding:0 10px;border:1px solid var(--line);border-radius:6px;font-size:12px;font-weight:700;color:var(--mute)}
+#liveb.on{color:#ff9800;border-color:#ff980055}
+#liveb.ok{color:#26a69a;border-color:#26a69a55}
 #top select{font-size:12px;font-weight:600;height:28px}
 #menu .ib{display:flex;align-items:center;border-radius:4px}
 #menu .ib:hover{background:var(--line)}
@@ -208,6 +211,7 @@ body.nopanel #watch{display:none}
   <div class="tf" id="tf"></div>
   <select id="csrc" title="Chart data source" aria-label="Chart data source"><option value="td">Chart: Twelve Data</option><option value="moomoo">Chart: Moomoo</option></select>
   <button id="evb" title="Show earnings (E), dividend (D) and next-earnings (~E) markers. Needs the Moomoo bridge." aria-label="Event markers">E·D</button>
+  <button id="liveb" title="Live updates (Moomoo)">○ Live</button>
   <select id="adj" title="Price adjustment" aria-label="Price adjustment"><option value="splits">Splits only</option><option value="all">Dividend adjusted</option></select>
   <div class="sep"></div>
   <button id="ind">Indicators</button>
@@ -1326,6 +1330,64 @@ syncSrc();
 renderChips();
 
 load();
+/* ---- Live updates from Moomoo (polls the bridge's /quotes snapshot every ~2s while the chart source is Moomoo) ---- */
+(function(){
+  let LIVE = store.get("td_live") !== "0", busy = false, lastVol = {}, lastKey = "", okAt = 0, errMsg = "", lastSave = 0;
+  const btn = $("liveb");
+  const ny = () => {   /* current New York wall-clock as a "pseudo-UTC" ms value, same convention as the candle timestamps */
+    const p = {}; new Intl.DateTimeFormat("en-US", {timeZone:"America/New_York", hourCycle:"h23", year:"numeric", month:"2-digit", day:"2-digit", hour:"2-digit", minute:"2-digit", second:"2-digit", weekday:"short"})
+      .formatToParts(new Date()).forEach(x => p[x.type] = x.value);
+    return {ms:Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour, +p.minute, +p.second), min:(+p.hour) * 60 + (+p.minute), wd:p.weekday};
+  };
+  const STEP = {"1min":1, "5min":5, "15min":15, "30min":30, "1h":60};
+  function paint(){
+    const on = LIVE && CSRC === "moomoo", fresh = on && Date.now() - okAt < 8000;
+    btn.classList.toggle("on", on); btn.classList.toggle("ok", fresh);
+    btn.textContent = on ? (fresh ? "● Live" : "○ Live") : "○ Live";
+    btn.title = !on ? (LIVE ? "Live updates work when Chart source = Moomoo" : "Live updates are off. Click to turn on.") :
+      fresh ? "Live from Moomoo (updates every ~2s, regular US session). Click to turn off." : (errMsg || "Waiting for the bridge…");
+  }
+  function applyQuote(q){
+    const L = chart.getDataList(); if(!L.length || !(q.price > 0)) return;
+    const key = symbol + "|" + interval; if(key !== lastKey){ lastKey = key; lastVol = {}; }
+    const last = L[L.length - 1], t = ny();
+    if(t.wd === "Sat" || t.wd === "Sun" || t.min < 570 || t.min > 965) return;          /* regular session only (9:30–16:05 NY) */
+    const price = +q.price, dv = isFinite(q.vol) && lastVol.v != null && q.vol >= lastVol.v ? q.vol - lastVol.v : 0;
+    if(isFinite(q.vol)) lastVol.v = q.vol;
+    let bar;
+    if(STEP[interval]){
+      const st = STEP[interval], start = Date.UTC(new Date(t.ms).getUTCFullYear(), new Date(t.ms).getUTCMonth(), new Date(t.ms).getUTCDate()) + (570 + Math.floor((t.min - 570) / st) * st) * 6e4;
+      if(start > last.timestamp) bar = {timestamp:start, open:price, high:price, low:price, close:price, volume:dv};
+      else if(start === last.timestamp) bar = {...last, close:price, high:Math.max(last.high, price), low:Math.min(last.low, price), volume:(last.volume || 0) + dv};
+      else return;
+    } else if(interval === "1day"){
+      const today = Math.floor(t.ms / 864e5) * 864e5;
+      if(today > last.timestamp){ const o = +q.open > 0 ? +q.open : price; bar = {timestamp:today, open:o, high:Math.max(o, price, +q.high || 0), low:Math.min(o, price, +q.low > 0 ? +q.low : price), close:price, volume:+q.vol || 0}; }
+      else bar = {...last, close:price, high:Math.max(last.high, price, +q.high || 0), low:Math.min(last.low, price, +q.low > 0 ? +q.low : price), volume:Math.max(last.volume || 0, +q.vol || 0)};
+    } else {   /* weekly / monthly: move the current candle only */
+      bar = {...last, close:price, high:Math.max(last.high, price), low:Math.min(last.low, price)};
+    }
+    chart.updateData(bar);
+  }
+  async function tick(){
+    if(busy || document.hidden || !LIVE || CSRC !== "moomoo"){ paint(); return; }
+    busy = true;
+    try{
+      const syms = [symbol, ...WATCH.filter(s => s !== symbol)].slice(0, 60);
+      const qs = await moomooQuotes(syms);
+      qs.forEach(q => { if(q.price !== null){ QUOTES[q.sym] = q; } });
+      const mine = qs.find(q => q.sym === symbol); if(mine) applyQuote(mine);
+      okAt = Date.now(); errMsg = "";
+      $("wstamp").textContent = "Live " + hhmm(Date.now()) + " · Moomoo";
+      markWatch(); if(Date.now() - lastSave > 15000){ lastSave = Date.now(); saveQ(); }
+    }catch(e){ errMsg = e instanceof TypeError ? "Bridge not reachable. Is moomoo_bridge.py running?" : e.message; }
+    busy = false; paint();
+  }
+  btn.onclick = () => { LIVE = !LIVE; store.set("td_live", LIVE ? "1" : "0"); okAt = 0; paint(); if(LIVE) tick(); };
+  $("csrc").addEventListener("change", () => { okAt = 0; setTimeout(() => { paint(); tick(); }, 300); });
+  setInterval(tick, 2000); paint();
+})();
+
 </script>
 </body>
 </html>
