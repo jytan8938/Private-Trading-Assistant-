@@ -689,6 +689,33 @@ $("csrc").onchange = () => { CSRC = $("csrc").value; store.set("td_csrc", CSRC);
 let ADJ = store.get("td_adj") === "all" ? "all" : "splits";
 $("adj").value = ADJ;
 $("adj").onchange = () => { ADJ = $("adj").value; store.set("td_adj", ADJ); load(); };
+/* ---- Price archive (IndexedDB): keeps the candles of every chart you have drawn on, so old data survives even when the data source drops it ---- */
+const ARCH = (() => {
+  let dbp = null;
+  const open = () => dbp || (dbp = new Promise((res, rej) => { try{ const r = indexedDB.open("td_archive", 1); r.onupgradeneeded = () => r.result.createObjectStore("k"); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }catch(e){ rej(e); } }));
+  const run = (mode, fn) => open().then(db => new Promise((res, rej) => { const t = db.transaction("k", mode), st = t.objectStore("k"), r = fn(st); t.oncomplete = () => res(r && r.result); t.onerror = () => rej(t.error); }));
+  return {get:k => run("readonly", st => st.get(k)).catch(() => null), put:(k, v) => run("readwrite", st => st.put(v, k)).catch(() => null),
+          all:() => open().then(db => new Promise(res => { const out = [], c = db.transaction("k").objectStore("k").openCursor(); c.onsuccess = () => { const x = c.result; if(x){ out.push({key:x.key, rows:x.value}); x.continue(); } else res(out); }; c.onerror = () => res(out); })).catch(() => []),
+          count:() => run("readonly", st => st.count()).catch(() => 0)};
+})();
+const hasDrawings = sym => { try{ const v = JSON.parse(store.get("draw_" + sym) || "[]"); return Array.isArray(v) && v.length > 0; }catch(e){ return false; } };
+async function archMerge(list){
+  try{
+    if(ADJ !== "splits" || !list.length) return list;                       /* only unadjusted prices are archived: adjusted ones change with every dividend */
+    const key = `${CSRC}|${symbol}|${interval}`, old = await ARCH.get(key);
+    let out = list;
+    if(old && old.length){
+      const first = list[0].timestamp, older = old.filter(r => r[0] < first).map(r => ({timestamp:r[0], open:r[1], high:r[2], low:r[3], close:r[4], volume:r[5]}));
+      if(older.length) out = older.concat(list);
+    }
+    if(old || hasDrawings(symbol)){
+      ARCH.put(key, out.slice(-20000).map(c => [c.timestamp, c.open, c.high, c.low, c.close, c.volume]));
+      setTimeout(archStat, 300);
+    }
+    return out;
+  }catch(e){ return list; }
+}
+async function archStat(){ const n = await ARCH.count(); const b = $("bkp"); if(b) b.dataset.arch = n; }
 async function load(){
   store.set("td_sym", symbol); store.set("td_int", interval);
   status("Loading " + symbol + "…");
@@ -700,7 +727,7 @@ async function load(){
       const j = await (await fetch(`${base}/kline?symbol=${encodeURIComponent(symbol)}&interval=${interval}&adj=${ADJ}`)).json();
       if(j.error || !j.values) throw new Error(j.error || "No data returned");
       if(!j.values.length) throw new Error("Moomoo returned no candles for " + symbol);
-      chart.applyNewData(j.values.map(v => ({timestamp:Date.parse(v.datetime.replace(" ", "T") + "Z"), open:+v.open, high:+v.high, low:+v.low, close:+v.close, volume:+(v.volume || 0)})));
+      chart.applyNewData(await archMerge(j.values.map(v => ({timestamp:Date.parse(v.datetime.replace(" ", "T") + "Z"), open:+v.open, high:+v.high, low:+v.low, close:+v.close, volume:+(v.volume || 0)}))));
       exch = "Moomoo"; afterData(); showInfo();
       status(`${symbol} · ${interval} · Moomoo` + (ADJ === "all" ? " (dividend adjusted)" : " (unadjusted)"));
     }catch(e){ status("Moomoo chart failed: " + (e instanceof TypeError ? "cannot reach the bridge at " + BRIDGE + " (is moomoo_bridge.py running?)" : e.message)); }
@@ -712,10 +739,10 @@ async function load(){
     const url = PROXY_URL ? `${PROXY_URL}?${qs}` : `https://api.twelvedata.com/time_series?${qs}&apikey=${encodeURIComponent(key)}`;
     const j = await (await fetch(url)).json();
     if(j.status==="error" || !j.values) throw new Error(j.message || "No data returned");
-    chart.applyNewData(j.values.map(v=>{
+    chart.applyNewData(await archMerge(j.values.map(v=>{
       const s = v.datetime.length===10 ? v.datetime+"T00:00:00" : v.datetime.replace(" ","T");
       return {timestamp:Date.parse(s+"Z"),open:+v.open,high:+v.high,low:+v.low,close:+v.close,volume:+(v.volume||0)};
-    }));
+    })));
     exch = (j.meta && j.meta.exchange) || ""; afterData(); showInfo(key);
     status(`${j.meta?.symbol || symbol} · ${interval}`);
   }catch(e){ status("Could not load data: " + e.message); }
@@ -964,9 +991,11 @@ document.addEventListener("click", e => { if(!e.target.closest("#fly")) closeFly
 (function(){
   const KEYS = () => Object.keys(localStorage).filter(k => /^(td_|draw_)/.test(k));
   const LAST = "td_lastbackup", DAY = 864e5;
-  const doExport = () => {
+  const doExport = async () => {
     const withKey = confirm("Include your Twelve Data API key in the backup file?\n\nOK = include, Cancel = leave it out (safer).");
     const o = {app:"private-trading-assistant", saved:new Date().toISOString(), data:{}};
+    const na = await ARCH.count();
+    if(na && confirm(`Also include the price archive (candles + volume for ${na} saved charts)?\n\nOK = include (bigger file), Cancel = drawings and settings only.`)) o.archive = await ARCH.all();
     KEYS().forEach(k => { if(k === LAST || (k === "td_key" && !withKey)) return; o.data[k] = localStorage.getItem(k); });
     const d = new Date(), name = `trading-terminal-backup-${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}.json`;
     const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([JSON.stringify(o, null, 1)], {type:"application/json"})); a.download = name;
@@ -976,12 +1005,13 @@ document.addEventListener("click", e => { if(!e.target.closest("#fly")) closeFly
   };
   const doImport = f => {
     const r = new FileReader();
-    r.onload = () => {
+    r.onload = async () => {
       try{
         const o = JSON.parse(r.result); if(!o || !o.data) throw 0;
         const n = Object.keys(o.data).length;
         if(!confirm(`Restore ${n} items from the backup dated ${(o.saved||"").slice(0,10)}?\nThis overwrites matching data on this browser.`)) return;
         Object.entries(o.data).forEach(([k, v]) => { if(/^(td_|draw_)/.test(k)) store.set(k, v); });
+        if(Array.isArray(o.archive)) for(const a of o.archive){ if(a && a.key && Array.isArray(a.rows)){ const cur = await ARCH.get(a.key); const have = new Set((cur || []).map(r => r[0])); await ARCH.put(a.key, (cur || []).concat(a.rows.filter(r => !have.has(r[0]))).sort((x, y) => x[0] - y[0]).slice(-20000)); } }
         location.reload();
       }catch(e){ alert("That file is not a valid backup."); }
     };
