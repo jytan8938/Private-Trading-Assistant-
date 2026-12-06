@@ -179,6 +179,28 @@ body.nopanel #watch{display:none}
 #ivol{display:none;margin-top:10px;font-size:11px;color:var(--mute)}
 #ivol .vv{display:flex;justify-content:space-between;color:var(--text);font-size:13px;margin:2px 0 6px}
 #ivol .vb{display:flex;gap:2px;height:5px}#ivol .vb i{border-radius:3px}
+#eh{display:flex;align-items:center;gap:6px;border-bottom:1px solid var(--line);padding-right:8px}
+#eh h3{margin:0;padding:12px;font-size:13px;font-weight:600;flex:1}
+#eh button{padding:5px 9px;background:var(--panel)}
+#echips{display:flex;gap:6px;padding:8px 10px;flex-wrap:wrap}
+#echips button{padding:3px 10px;border-radius:12px;border:1px solid var(--line);color:var(--mute);font-size:11px}
+#echips button.on{color:#6ea0ff;border-color:#2962ff88;background:#2962ff22}
+#estat{padding:2px 12px 6px;color:var(--mute);font-size:11px}
+#elist{overflow:auto;flex:1;min-height:0}
+.eday{padding:6px 12px;background:#161a22;color:var(--mute);font-size:11px;display:flex;justify-content:space-between;position:sticky;top:0}
+.eday.today{color:#6ea0ff}
+.erow{padding:9px 12px;border-bottom:1px solid var(--line);display:flex;gap:10px}
+.erow.past{opacity:.7}
+.etm{width:44px;color:var(--mute);font-size:12px;flex-shrink:0}
+.ebd{flex:1;min-width:0}
+.enm{display:flex;align-items:center;gap:6px;font-weight:600;font-size:12.5px}
+.etag{font-size:10px;padding:1px 6px;border-radius:4px;font-weight:700}
+.k-cpi{background:#ff980022;color:#ffb74d}.k-nfp{background:#26a69a22;color:#4db6ac}.k-fomc{background:#9c27b022;color:#ce93d8}.k-rate{background:#ef535022;color:#ef9a9a}
+.evs{display:flex;gap:12px;margin-top:3px;font-size:11px;color:var(--mute)}
+.evs b{font-weight:600;color:var(--text)}
+.erm{display:inline-flex;align-items:center;gap:4px;margin-top:5px;font-size:11px;font-weight:600;padding:2px 8px;border-radius:12px}
+.erm.over{background:#ff980022;color:#ffb74d}.erm.under{background:#2962ff22;color:#6ea0ff}.erm.match{background:#ffffff14;color:var(--mute)}
+.ecd{font-size:11px;color:#6ea0ff;white-space:nowrap}
 #sh{display:flex;align-items:center;gap:6px;border-bottom:1px solid var(--line);padding-right:8px}
 #sh h3{margin:0;padding:12px;font-size:13px;font-weight:600;flex:1}
 #sh button{padding:5px 9px;background:var(--panel)}
@@ -244,12 +266,19 @@ body.nopanel #watch{display:none}
     <div class="wrow th s"><span>Symbol</span><span>Last</span><span>Chg%</span><span>Vol</span><span>Avg 10D</span><span>RSI</span><span></span></div>
     <div id="sres"></div>
   </div>
+  <div id="peco" class="rp" hidden>
+    <div id="eh"><h3>Economic calendar</h3><button id="erefresh" title="Refresh" aria-label="Refresh">↻</button></div>
+    <div id="echips"><button data-k="all" class="on">All</button><button data-k="cpi">CPI</button><button data-k="nfp">Non-Farm</button><button data-k="fomc">FOMC</button><button data-k="rate">Fed rate</button></div>
+    <div id="estat">Press ↻ to load events from Moomoo.</div>
+    <div id="elist"></div>
+  </div>
 </div>
 <div id="rail">
   <div id="railtop">
     <button data-t="wl" class="on" title="Watchlist" aria-label="Watchlist"><svg width="22" height="22" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 4.5h9M6.5 9h9M6.5 13.5h9"/><circle cx="2.8" cy="4.5" r=".7"/><circle cx="2.8" cy="9" r=".7"/><circle cx="2.8" cy="13.5" r=".7"/></svg></button>
     <button data-t="dw" title="Candle data" aria-label="Candle data"><svg width="22" height="22" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5.5 2v3M5.5 12v4M12.5 2v6M12.5 14v2"/><rect x="3.5" y="5" width="4" height="7" rx=".5"/><rect x="10.5" y="8" width="4" height="6" rx=".5"/></svg></button>
     <button data-t="scr" title="Stock screener" aria-label="Stock screener"><svg width="22" height="22" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 3.5h13l-5 6v5l-3 1.5v-6.5z"/></svg></button>
+    <button data-t="eco" title="Economic calendar (CPI, Non-Farm, FOMC, Fed rate)" aria-label="Economic calendar"><svg width="22" height="22" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="3.5" width="13" height="12" rx="1.5"/><path d="M2.5 7.5h13M6 2v3M12 2v3M6 11h2M10 11h2"/></svg></button>
   </div>
   <div class="gap"></div>
   <!-- Reserved: future tool buttons go in #railbot (four empty slots for now) -->
@@ -665,7 +694,7 @@ chart.subscribeAction("onCrosshairChange", c => {
   const idx = c && c.dataIndex !== undefined ? c.dataIndex : null;
   if(idx !== hoverIdx){ hoverIdx = idx; if(!$("pdw").hidden) renderDW(); }
 });
-const PANELS = {wl:"pwl", dw:"pdw", scr:"pscr"};
+const PANELS = {wl:"pwl", dw:"pdw", scr:"pscr", eco:"peco"};
 $("railtop").onclick = e => {
   const b = e.target.closest("button"); if(!b) return;
   const collapse = !document.body.classList.contains("nopanel") && b.classList.contains("on");
@@ -673,6 +702,7 @@ $("railtop").onclick = e => {
   [...$("railtop").children].forEach(x => x.classList.toggle("on", !collapse && x === b));
   Object.entries(PANELS).forEach(([k, id]) => $(id).hidden = k !== b.dataset.t);
   if(!collapse && b.dataset.t === "dw") renderDW();
+  if(!collapse && b.dataset.t === "eco" && window.econLoad) window.econLoad();
 };
 if(innerWidth < 760){ document.body.classList.add("nopanel"); $("railtop").querySelector(".on").classList.remove("on"); }
 
@@ -1418,6 +1448,64 @@ load();
   setInterval(tick, 2000); paint();
 })();
 
+/* ---- Economic calendar tab (CPI, Non-Farm, FOMC, Fed rate) from the Moomoo bridge ---- */
+(function(){
+  let EV = [], KIND = "all", loadedAt = 0;
+  const NAME = {cpi:"CPI", nfp:"NFP", fomc:"FOMC", rate:"Fed rate"};
+  const ok = v => v && v !== "--" ? v : "–";
+  const num = v => { if(v == null) return null; const m = String(v).replace(/,/g, "").match(/^\s*([-+−]?\d*\.?\d+)\s*([KMBT%]?)/i); if(!m) return null;
+    const mul = {K:1e3, M:1e6, B:1e9, T:1e12}[m[2].toUpperCase()] || 1; return parseFloat(m[1].replace("−", "-")) * mul; };
+  const remark = e => {
+    if(e.kind === "fomc") return "";
+    const a = num(e.actual), f = num(e.fcst); if(a === null || f === null) return "";
+    const tol = Math.max(Math.abs(f) * 1e-6, 1e-9);
+    if(Math.abs(a - f) <= tol) return `<span class="erm match">＝ Match expectation</span>`;
+    return a > f ? `<span class="erm over">↗ Over expectation</span>` : `<span class="erm under">↘ Under expectation</span>`;
+  };
+  const dayKey = t => { const d = new Date(t); return d.getFullYear() + "-" + d.getMonth() + "-" + d.getDate(); };
+  function render(){
+    const now = Date.now(), list = EV.filter(e => KIND === "all" || e.kind === KIND);
+    if(!list.length){ $("elist").innerHTML = ""; return; }
+    let html = "", cur = "";
+    const t0 = new Date(); t0.setHours(0, 0, 0, 0);
+    list.forEach(e => {
+      const k = dayKey(e.ts);
+      if(k !== cur){
+        cur = k; const d = new Date(e.ts), diff = Math.round((new Date(d.getFullYear(), d.getMonth(), d.getDate()) - t0) / 864e5);
+        const rel = diff === 0 ? "today" : diff === 1 ? "tomorrow" : diff === -1 ? "yesterday" : diff > 0 ? `in ${diff} days` : `${-diff} days ago`;
+        html += `<div class="eday${diff === 0 ? " today" : ""}"><span>${d.toLocaleDateString([], {weekday:"short", day:"numeric", month:"short"})}</span><span>${rel}</span></div>`;
+      }
+      const past = e.ts < now, mins = Math.round((e.ts - now) / 6e4);
+      const cd = past ? "" : mins < 60 ? `in ${mins}m` : mins < 1440 ? `in ${Math.floor(mins / 60)}h` : "";
+      const hasVals = e.kind !== "fomc" || ok(e.prev) !== "–" || ok(e.fcst) !== "–";
+      html += `<div class="erow${past ? " past" : ""}"><div class="etm">${new Date(e.ts).toLocaleTimeString([], {hour:"2-digit", minute:"2-digit", hour12:false})}</div>
+        <div class="ebd"><div class="enm"><span class="etag k-${e.kind}">${NAME[e.kind]}</span><span>${String(e.title).replace(/</g, "&lt;")}</span></div>
+        ${hasVals ? `<div class="evs"><span>Prev <b>${ok(e.prev)}</b></span><span>Fcst <b>${ok(e.fcst)}</b></span><span>Actual <b>${ok(e.actual)}</b></span></div>${remark(e)}` : ""}</div>
+        <div class="ecd">${cd}</div></div>`;
+    });
+    $("elist").innerHTML = html;
+    const first = $("elist").querySelector(".eday.today") || [...$("elist").querySelectorAll(".erow:not(.past)")][0];
+    if(first && !render.scrolled){ render.scrolled = true; $("elist").scrollTop = Math.max(0, first.offsetTop - 4); }
+  }
+  async function load(force){
+    if(!force && Date.now() - loadedAt < 300000 && EV.length){ render(); return; }
+    $("estat").textContent = "Loading from Moomoo…";
+    try{
+      const j = await (await fetch(`${BRIDGE.replace(/\/+$/, "")}/econ`)).json();
+      if(j.error || !j.events) throw new Error(j.error || "no data");
+      EV = j.events; loadedAt = Date.now(); render.scrolled = false;
+      $("estat").textContent = `${EV.length} events · times in ${Intl.DateTimeFormat().resolvedOptions().timeZone} · updated ${hhmm(Date.now())}`;
+      if(!EV.length) $("estat").textContent = "No CPI, Non-Farm, FOMC or Fed rate events found in this window.";
+      render();
+    }catch(e){
+      $("estat").textContent = e instanceof TypeError ? "Cannot reach the bridge. Is moomoo_bridge.py running (new version)?" : "Could not load: " + e.message;
+    }
+  }
+  window.econLoad = () => load(false);
+  $("erefresh").onclick = () => load(true);
+  $("echips").onclick = e => { const b = e.target.closest("button"); if(!b) return; KIND = b.dataset.k; [...$("echips").children].forEach(x => x.classList.toggle("on", x === b)); render.scrolled = false; render(); };
+  setInterval(() => { if(!$("peco").hidden) { if(Date.now() - loadedAt > 300000) load(true); else render(); } }, 60000);
+})();
 </script>
 </body>
 </html>
