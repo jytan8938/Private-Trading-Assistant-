@@ -1511,6 +1511,30 @@ load();
   $("echips").onclick = e => { const b = e.target.closest("button"); if(!b) return; if(b.id === "eall"){ ALLCPI = !ALLCPI; store.set("td_econall", ALLCPI ? "1" : "0"); render.scrolled = false; render(); return; } KIND = b.dataset.k; [...$("echips").children].forEach(x => x.classList.toggle("on", x === b)); render.scrolled = false; render(); };
   setInterval(() => { if(!$("peco").hidden) { if(Date.now() - loadedAt > 300000) load(true); else render(); } }, 60000);
 })();
+/* ---- Screener: keep the last result after a page refresh (until you press Run again) ---- */
+(function(){
+  const KEY = "scr_last";
+  try{
+    const d = JSON.parse(localStorage.getItem(KEY) || "null");
+    if(d && d.html){
+      $("sres").innerHTML = d.html;
+      const w = new Date(d.t);
+      $("sstat").textContent = (d.stat || "") + " · saved result from " + w.toLocaleDateString([], {day:"numeric", month:"short"}) + " " + w.toLocaleTimeString([], {hour:"2-digit", minute:"2-digit", hour12:false}) + " · press Run for the latest";
+      try{ markWatch(); markScr(); }catch(e){}
+    }
+  }catch(e){}
+  let tm = 0;
+  new MutationObserver(() => {
+    clearTimeout(tm);
+    tm = setTimeout(() => {
+      if(scanning || !$("sres").querySelector(".wrow")) return;
+      try{
+        const stat = $("sstat").textContent.replace(/ · saved result from .*$/, "");
+        localStorage.setItem(KEY, JSON.stringify({html:$("sres").innerHTML.replace(/ class="wrow s on"/g, ' class="wrow s"'), stat, t:Date.now()}));
+      }catch(e){}
+    }, 700);
+  }).observe($("sres"), {childList:true});
+})();
 </script>
 </body>
 </html>
