@@ -231,6 +231,24 @@ body.nopanel #watch{display:none}
 #etbl tr.now td{background:#1b1f27}#etbl tr.now td.hi{background:#ff980033}#etbl tr.now td.lo{background:#2962ff33}
 #etbl .up{color:#ffb74d}#etbl .dn{color:#6ea0ff}#etbl .fl{color:var(--mute)}
 #etbl .dt small{display:block;font-weight:400;font-size:10.5px;color:var(--mute)}
+#th{display:flex;align-items:center;gap:6px;border-bottom:1px solid var(--line);padding-right:8px}
+#th h3{margin:0;padding:12px;font-size:13px;font-weight:600;flex:1}
+#th button{padding:5px 9px;background:var(--panel)}
+#tstat{padding:6px 12px 2px;color:var(--mute);font-size:11px}
+#tcards{display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:6px 10px 2px}
+#tcards .c{background:#1b1f27;border-radius:8px;padding:6px 9px}
+#tcards .l{font-size:11px;color:var(--mute)}#tcards .v{font-size:15px;font-weight:600;margin-top:1px}#tcards .s{font-size:11px;color:var(--mute)}
+#tcap{font-size:11px;color:var(--mute);padding:6px 12px 0}
+#tsp{width:calc(100% - 24px);margin:0 12px;display:block}
+#tscroll{overflow:auto;flex:1;min-height:0;border-top:1px solid var(--line);margin-top:6px}
+#ttbl{width:100%;border-collapse:collapse;table-layout:fixed;font-size:11.5px;font-variant-numeric:tabular-nums}
+#ttbl thead th{position:sticky;top:0;background:var(--bg);z-index:2;text-align:right;color:var(--mute);font-weight:500;padding:5px 4px}
+#ttbl th:first-child,#ttbl td:first-child{text-align:left;width:74px;padding-left:10px}
+#ttbl td{padding:4px;text-align:right;border-top:1px solid var(--line);line-height:1.25}
+#ttbl td small{display:block;color:var(--mute);font-size:10.5px}
+#ttbl td.hi{background:#ff980026}#ttbl td.lo{background:#2962ff26}
+#ttbl tr.now{background:#1b1f27}
+.tvu{color:#ffb74d}.tvd{color:#6ea0ff}.tvf{color:var(--mute)}
 #fdlg{position:fixed;inset:0;z-index:30;background:rgba(0,0,0,.55);display:none;align-items:center;justify-content:center}
 #fdlg.open{display:flex}
 #fbox{background:#141414;border:1px solid var(--line);border-radius:12px;width:min(460px,94vw);max-height:90vh;display:flex;flex-direction:column}
@@ -292,6 +310,14 @@ body.nopanel #watch{display:none}
     <div class="wrow th s"><span>Symbol</span><span>Last</span><span>Chg%</span><span>Vol</span><span>Avg 10D</span><span>RSI</span><span></span></div>
     <div id="sres"></div>
   </div>
+  <div id="ptov" class="rp" hidden>
+    <div id="th"><h3 id="thtitle">Turnover</h3><button id="tsave" title="Save this stock's daily data as an Excel file">Save Excel</button><button id="tref" aria-label="Refresh" title="Fetch the latest day">↻</button></div>
+    <div id="tstat">Select a stock on the chart.</div>
+    <div id="tcards"></div>
+    <div id="tcap">Last 60 days · bars = daily turnover · line = 20-day average</div>
+    <svg id="tsp" viewBox="0 0 316 70" role="img" aria-label="Sixty day turnover bars with 20 day average line"></svg>
+    <div id="tscroll"><table id="ttbl"></table></div>
+  </div>
   <div id="peco" class="rp" hidden>
     <div id="eh"><h3>Economic calendar</h3><button id="erefresh" title="Refresh" aria-label="Refresh">↻</button></div>
     <div id="echips"><button data-k="all" class="on">All</button><button data-k="cpi">CPI</button><button data-k="nfp">Non-Farm</button><button data-k="fomc">FOMC</button><button data-k="rate">Fed rate</button><button id="eall" title="Show or hide the minor CPI releases (index levels, n.s.a, Cleveland)"></button></div>
@@ -306,6 +332,7 @@ body.nopanel #watch{display:none}
     <button data-t="scr" title="Stock screener" aria-label="Stock screener"><svg width="22" height="22" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 3.5h13l-5 6v5l-3 1.5v-6.5z"/></svg></button>
     <button data-t="eco" title="Economic calendar (CPI, Non-Farm, FOMC, Fed rate)" aria-label="Economic calendar"><svg width="22" height="22" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="3.5" width="13" height="12" rx="1.5"/><path d="M2.5 7.5h13M6 2v3M12 2v3M6 11h2M10 11h2"/></svg></button>
     <button data-t="etf" title="Sector ETF turnover (daily)" aria-label="Sector ETF turnover"><svg width="22" height="22" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3 15V9M7.5 15V4M12 15V7M16 15H2"/></svg></button>
+    <button data-t="tov" title="Stock turnover (follows the chart)" aria-label="Stock turnover"><svg width="22" height="22" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="9" r="6.5"/><path d="M9 5.5v7M11 7.2c-.4-.6-1.1-.9-2-.9-1.1 0-1.9.5-1.9 1.3 0 1.9 4 .9 4 2.9 0 .8-.9 1.4-2.1 1.4-1 0-1.7-.4-2.1-1"/></svg></button>
   </div>
   <div class="gap"></div>
   <!-- Reserved: future tool buttons go in #railbot (four empty slots for now) -->
@@ -727,7 +754,7 @@ chart.subscribeAction("onCrosshairChange", c => {
   const idx = c && c.dataIndex !== undefined ? c.dataIndex : null;
   if(idx !== hoverIdx){ hoverIdx = idx; if(!$("pdw").hidden) renderDW(); }
 });
-const PANELS = {wl:"pwl", dw:"pdw", scr:"pscr", eco:"peco"};
+const PANELS = {wl:"pwl", dw:"pdw", scr:"pscr", eco:"peco", tov:"ptov"};
 $("railtop").onclick = e => {
   const b = e.target.closest("button"); if(!b) return;
   if(b.dataset.t === "etf"){ if(window.etfToggle) window.etfToggle(); return; }
@@ -738,6 +765,7 @@ $("railtop").onclick = e => {
   Object.entries(PANELS).forEach(([k, id]) => $(id).hidden = k !== b.dataset.t);
   if(!collapse && b.dataset.t === "dw") renderDW();
   if(!collapse && b.dataset.t === "eco" && window.econLoad) window.econLoad();
+  if(!collapse && b.dataset.t === "tov" && window.tovLoad) window.tovLoad(false);
 };
 if(innerWidth < 760){ document.body.classList.add("nopanel"); $("railtop").querySelector(".on").classList.remove("on"); }
 
@@ -1637,6 +1665,77 @@ load();
       XLSX.writeFile(wb, `sector-etf-turnover-${new Date().toISOString().slice(0, 10)}.xlsx`);
       $("estat2").textContent = "Saved " + dates.length + " days to your Downloads folder as an Excel file.";
     }catch(e){ $("estat2").textContent = "Save failed: " + e.message; }
+  };
+})();
+/* ---- Single-stock turnover panel (follows the chart symbol) ---- */
+(function(){
+  const MON = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"], WD = ["Sun","Mon","Tue","Wed","Thu","Fri","Sat"];
+  let D = null, shownSym = "";
+  const $m = v => v >= 1e9 ? "$" + (v / 1e9).toFixed(v >= 1e10 ? 1 : 2) + "B" : v >= 1e6 ? "$" + (v / 1e6).toFixed(v >= 1e8 ? 0 : 1) + "M" : "$" + Math.round(v / 1e3) + "K";
+  const pc = p => (p > 0 ? "+" : "") + Math.round(p * 100) + "%", cl = p => p > 0.02 ? "tvu" : p < -0.02 ? "tvd" : "tvf";
+  const isOpen = () => !$("ptov").hidden && !document.body.classList.contains("nopanel");
+  function calc(rows){   /* newest first, with ratio vs the previous 20 days and the day's price change */
+    const asc = rows.slice().sort((a, b) => a.d < b.d ? -1 : 1);
+    asc.forEach((r, i) => {
+      let sum = 0, n = 0; for(let k = Math.max(0, i - 20); k < i; k++){ if(asc[k].t > 0){ sum += asc[k].t; n++; } }
+      r.avg = n >= 15 ? sum / n : null; r.p = r.avg && r.t > 0 ? r.t / r.avg - 1 : null;
+      r.pr = i > 0 && asc[i-1].c > 0 && r.c > 0 ? (r.c / asc[i-1].c - 1) * 100 : null;
+    });
+    return asc.reverse();
+  }
+  function render(){
+    if(!D) return;
+    const R = D.rows, L = R[0], today = new Date().toISOString().slice(0, 10);
+    $("thtitle").textContent = D.symbol + " turnover";
+    const t5 = R.slice(0, 5).reduce((a, r) => a + (r.t || 0), 0) / Math.min(5, R.length), base = L.avg;
+    let cnt = 0; for(let i = 1; i < R.length; i++){ if(R[i].t >= L.t) break; cnt++; }
+    const pd = d => { const x = new Date(d + "T00:00:00Z"); return {md:`${WD[x.getUTCDay()]} ${x.getUTCDate()} ${MON[x.getUTCMonth()]}`, y:x.getUTCFullYear()}; };
+    $("tcards").innerHTML =
+      `<div class="c"><div class="l">Latest · ${pd(L.d).md}</div><div class="v">${$m(L.t)}</div><div class="s">${L.pr == null ? "" : (L.pr > 0 ? "+" : "") + L.pr.toFixed(1) + "% price"}</div></div>` +
+      `<div class="c"><div class="l">vs 20-day avg</div><div class="v ${L.p == null ? "tvf" : cl(L.p)}">${L.p == null ? "–" : pc(L.p)}</div><div class="s">${base ? "avg " + $m(base) : ""}</div></div>` +
+      `<div class="c"><div class="l">5-day avg vs 20-day</div><div class="v ${base ? cl(t5 / base - 1) : "tvf"}">${base ? pc(t5 / base - 1) : "–"}</div><div class="s">${$m(t5)} per day</div></div>` +
+      `<div class="c"><div class="l">Highest turnover in</div><div class="v">${cnt >= R.length - 1 ? "1 year" : cnt + " days"}</div><div class="s">since a bigger day</div></div>`;
+    let h = "<thead><tr><th>Date</th><th>Turnover</th><th>vs 20D</th><th>Price</th></tr></thead><tbody>";
+    R.forEach((r, i) => { const p = pd(r.d), c = r.p == null ? "" : r.p >= 0.15 ? "hi" : r.p <= -0.15 ? "lo" : "";
+      h += `<tr${i === 0 ? ' class="now"' : ""}><td>${p.md}<small>${p.y}${r.d === today ? " · live" : ""}</small></td><td>${$m(r.t)}</td><td class="${c} ${r.p == null ? "tvf" : cl(r.p)}">${r.p == null ? "" : pc(r.p)}</td><td style="color:${r.pr == null ? "var(--mute)" : r.pr >= 0 ? "#26a69a" : "#ef5350"}">${r.pr == null ? "–" : (r.pr > 0 ? "+" : "") + r.pr.toFixed(1) + "%"}</td></tr>`; });
+    $("ttbl").innerHTML = h + "</tbody>";
+    const N = Math.min(60, R.length), win = R.slice(0, N).reverse(), mx = Math.max(...win.map(r => r.t || 0)) * 1.08 || 1, bw = 316 / N; let svg = "", pts = [];
+    win.forEach((r, i) => { const hh = (r.t || 0) / mx * 62, col = r.p == null ? "#3a3f4b" : r.p >= 0.15 ? "#ffb74d" : r.p <= -0.15 ? "#6ea0ff" : "#4a505c";
+      svg += `<rect x="${(i * bw + 0.6).toFixed(1)}" y="${(66 - hh).toFixed(1)}" width="${(bw - 1.2).toFixed(1)}" height="${hh.toFixed(1)}" fill="${col}" rx="1"/>`;
+      if(r.avg) pts.push(`${(i * bw + bw / 2).toFixed(1)},${(66 - r.avg / mx * 62).toFixed(1)}`); });
+    $("tsp").innerHTML = svg + (pts.length > 1 ? `<polyline points="${pts.join(" ")}" fill="none" stroke="#d1d4dc" stroke-width="1.2" stroke-dasharray="3 2"/>` : "");
+    $("tstat").textContent = `${R.length} trading days · % vs the stock's own previous 20-day average · latest ${L.d}`;
+  }
+  async function load(force){
+    if(!isOpen() && force !== "open") return;
+    const sym = symbol; shownSym = sym;
+    $("tstat").textContent = (D && D.symbol === sym ? "Updating…" : `Loading ${sym} from Moomoo (first time downloads a year)…`);
+    try{
+      const j = await (await fetch(`${BRIDGE.replace(/\/+$/, "")}/turnover?symbol=${encodeURIComponent(sym)}${force === true ? "&force=1" : ""}`)).json();
+      if(j.error || !j.rows) throw new Error(j.error || "no data");
+      if(sym !== symbol) return;
+      D = {symbol:j.symbol, rows:calc(j.rows.filter(r => r.t > 0))}; if(!D.rows.length) throw new Error("no turnover data for " + sym); render();
+    }catch(e){ $("tstat").textContent = e instanceof TypeError ? "Cannot reach the bridge. Is the new moomoo_bridge.py running?" : "Could not load " + sym + ": " + e.message; }
+  }
+  window.tovLoad = f => load(f === "open" ? "open" : f);
+  $("tref").onclick = () => load(true);
+  setInterval(() => { if(isOpen() && symbol !== shownSym) load(false); }, 600);
+  function loadXlsx(){ return window.XLSX ? Promise.resolve() : new Promise((res, rej) => { const sc = document.createElement("script"); sc.src = "https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"; sc.onload = res; sc.onerror = () => rej(new Error("could not load the Excel library")); document.head.appendChild(sc); }); }
+  $("tsave").onclick = async () => {
+    if(!D){ $("tstat").textContent = "Nothing to save yet."; return; }
+    try{
+      await loadXlsx();
+      const aoa = [["Date", "Turnover (USD millions)", "Volume (shares)", "Close (USD)", "Price change %", "20-day avg turnover (USD millions)", "Turnover vs 20-day avg"],
+        ...D.rows.map(r => [new Date(r.d + "T00:00:00Z"), Math.round(r.t / 1e3) / 1e3, r.v, r.c, r.pr == null ? null : Math.round(r.pr * 100) / 10000, r.avg ? Math.round(r.avg / 1e3) / 1e3 : null, r.p == null ? null : Math.round(r.p * 10000) / 10000])];
+      const ws = XLSX.utils.aoa_to_sheet(aoa, {cellDates:true}); ws["!cols"] = [{wch:12}, {wch:22}, {wch:16}, {wch:12}, {wch:14}, {wch:30}, {wch:22}]; ws["!freeze"] = {ySplit:1};
+      Object.keys(ws).forEach(k => { if(k[0] === "!") return; const c = XLSX.utils.decode_cell(k); if(c.r < 1 || ws[k].t !== "n" && ws[k].t !== "d") return;
+        ws[k].z = c.c === 0 ? "yyyy-mm-dd" : c.c === 1 || c.c === 5 ? "#,##0.0" : c.c === 2 ? "#,##0" : c.c === 3 ? "0.00" : "0.0%"; });
+      const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, D.symbol.slice(0, 28));
+      const wi = XLSX.utils.aoa_to_sheet([["Source", "Moomoo OpenD daily candles (unadjusted)"], ["Saved", new Date().toISOString()], ["Turnover", "Dollar value traded that day"], ["vs 20-day avg", "That day's turnover divided by the average of the previous 20 trading days, minus 1"], ["Note", "The latest day is a partial session if saved while the market is open"]]); wi["!cols"] = [{wch:16}, {wch:90}];
+      XLSX.utils.book_append_sheet(wb, wi, "Info");
+      XLSX.writeFile(wb, `${D.symbol}-turnover-${new Date().toISOString().slice(0, 10)}.xlsx`);
+      $("tstat").textContent = "Saved " + D.rows.length + " days to your Downloads folder as an Excel file.";
+    }catch(e){ $("tstat").textContent = "Save failed: " + e.message; }
   };
 })();
 </script>
