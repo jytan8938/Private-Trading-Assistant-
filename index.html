@@ -211,6 +211,8 @@ body.nopanel #watch{display:none}
   <select id="adj" title="Price adjustment" aria-label="Price adjustment"><option value="splits">Splits only</option><option value="all">Dividend adjusted</option></select>
   <div class="sep"></div>
   <button id="ind">Indicators</button>
+  <button id="bkp" title="Back up / restore all your data (watchlist, drawings, settings)" aria-label="Backup">💾</button>
+  <input id="bkpf" type="file" accept=".json,application/json" hidden>
   <span id="ver" title="Page build" style="margin-left:auto;color:#787b86;font-size:11px">build f</span>
   <div id="menu"></div>
   <input id="key" placeholder="Twelve Data key" aria-label="Twelve Data API key" type="password">
@@ -953,6 +955,43 @@ fly.onclick = e => {
   chart.createOverlay({name:b.dataset.id, ...ovEvents(), ...ovProps(), onDrawEnd:e=>{ cat.classList.remove("on"); drawn.push(e.overlay.id); saveDrawings(); }});
 };
 document.addEventListener("click", e => { if(!e.target.closest("#fly")) closeFly(); });
+
+/* ---- Backup / restore (all td_* and draw_* keys; API key included only if you tick yes) ---- */
+(function(){
+  const KEYS = () => Object.keys(localStorage).filter(k => /^(td_|draw_)/.test(k));
+  const LAST = "td_lastbackup", DAY = 864e5;
+  const doExport = () => {
+    const withKey = confirm("Include your Twelve Data API key in the backup file?\n\nOK = include, Cancel = leave it out (safer).");
+    const o = {app:"private-trading-assistant", saved:new Date().toISOString(), data:{}};
+    KEYS().forEach(k => { if(k === LAST || (k === "td_key" && !withKey)) return; o.data[k] = localStorage.getItem(k); });
+    const d = new Date(), name = `trading-terminal-backup-${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}.json`;
+    const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([JSON.stringify(o, null, 1)], {type:"application/json"})); a.download = name;
+    document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+    store.set(LAST, String(Date.now())); nag();
+    status(`Backup saved: ${name} (check your Downloads folder)`);
+  };
+  const doImport = f => {
+    const r = new FileReader();
+    r.onload = () => {
+      try{
+        const o = JSON.parse(r.result); if(!o || !o.data) throw 0;
+        const n = Object.keys(o.data).length;
+        if(!confirm(`Restore ${n} items from the backup dated ${(o.saved||"").slice(0,10)}?\nThis overwrites matching data on this browser.`)) return;
+        Object.entries(o.data).forEach(([k, v]) => { if(/^(td_|draw_)/.test(k)) store.set(k, v); });
+        location.reload();
+      }catch(e){ alert("That file is not a valid backup."); }
+    };
+    r.readAsText(f);
+  };
+  $("bkp").onclick = () => { if(confirm("Backup menu\n\nOK = Download a backup file now\nCancel = Restore from a backup file")) doExport(); else $("bkpf").click(); };
+  $("bkpf").onchange = e => { if(e.target.files[0]) doImport(e.target.files[0]); e.target.value = ""; };
+  function nag(){   /* monthly reminder: button turns orange once the last backup is 30+ days old */
+    const t = +store.get(LAST) || 0, due = Date.now() - t > 30 * DAY;
+    $("bkp").style.color = due ? "#ff9800" : ""; $("bkp").style.borderColor = due ? "#ff9800" : "";
+    $("bkp").title = (t ? "Last backup: " + new Date(t).toISOString().slice(0,10) : "No backup yet") + (due ? " - time to back up (monthly)" : "") + ". Click to back up / restore.";
+  }
+  nag();
+})();
 /* ---- Floating quick toolbar (draggable) + Measure box ---- */
 (function(){
   const wrap = $("chartwrap");
