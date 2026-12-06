@@ -207,9 +207,9 @@ body.nopanel #watch{display:none}
 #sh h3{margin:0;padding:12px;font-size:13px;font-weight:600;flex:1}
 #sh button{padding:5px 9px;background:var(--panel)}
 #sres{overflow:auto;flex:1}
-#edlg{position:fixed;inset:0;z-index:30;background:rgba(0,0,0,.55);display:none;align-items:center;justify-content:center}
-#edlg.open{display:flex}
-#ebox{background:#141414;border:1px solid var(--line);border-radius:12px;width:min(1180px,96vw);height:min(86vh,820px);display:flex;flex-direction:column;padding:0 16px 10px}
+#edlg{position:fixed;top:46px;left:48px;right:48px;bottom:0;z-index:12;background:var(--bg);display:none}
+#edlg.open{display:block}
+#ebox{background:var(--bg);width:100%;height:100%;display:flex;flex-direction:column;padding:0 16px 10px;box-sizing:border-box}
 #ebox header{display:flex;justify-content:space-between;align-items:center;padding:14px 0;font-size:18px;font-weight:600;color:var(--mute)}
 #ebox .eh2{display:flex;gap:6px}
 #ebox .eh2 button{padding:5px 10px;background:var(--panel);font-size:12px;font-weight:500}
@@ -730,7 +730,8 @@ chart.subscribeAction("onCrosshairChange", c => {
 const PANELS = {wl:"pwl", dw:"pdw", scr:"pscr", eco:"peco"};
 $("railtop").onclick = e => {
   const b = e.target.closest("button"); if(!b) return;
-  if(b.dataset.t === "etf"){ if(window.etfOpen) window.etfOpen(); return; }
+  if(b.dataset.t === "etf"){ if(window.etfToggle) window.etfToggle(); return; }
+  if(window.etfClose) window.etfClose();
   const collapse = !document.body.classList.contains("nopanel") && b.classList.contains("on");
   document.body.classList.toggle("nopanel", collapse);
   [...$("railtop").children].forEach(x => x.classList.toggle("on", !collapse && x === b));
@@ -1608,10 +1609,14 @@ load();
       M = build(j); render();
     }catch(e){ $("estat2").textContent = e instanceof TypeError ? "Cannot reach the bridge. Is the new moomoo_bridge.py running?" : "Could not load: " + e.message; }
   }
-  window.etfOpen = () => { $("edlg").classList.add("open"); load(false); };
-  const close = () => $("edlg").classList.remove("open");
-  $("eclose").onclick = close; $("edlg").onclick = e => { if(e.target === $("edlg")) close(); };
-  document.addEventListener("keydown", e => { if(e.key === "Escape") close(); });
+  const etfBtn = () => $("railtop").querySelector('[data-t="etf"]');
+  const open = () => { $("edlg").classList.add("open"); const b = etfBtn(); if(b) b.classList.add("on"); load(false); };
+  const close = () => { $("edlg").classList.remove("open"); const b = etfBtn(); if(b) b.classList.remove("on"); };
+  window.etfToggle = () => $("edlg").classList.contains("open") ? close() : open();
+  window.etfClose = () => { if($("edlg").classList.contains("open")) close(); };
+  $("eclose").onclick = close;
+  $("tools").addEventListener("click", () => window.etfClose(), true);
+  document.addEventListener("keydown", e => { if(e.key === "Escape") window.etfClose(); });
   $("eref").onclick = () => load(true);
   function loadXlsx(){ return window.XLSX ? Promise.resolve() : new Promise((res, rej) => { const sc = document.createElement("script"); sc.src = "https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"; sc.onload = res; sc.onerror = () => rej(new Error("could not load the Excel library")); document.head.appendChild(sc); }); }
   $("esave").onclick = async () => {
