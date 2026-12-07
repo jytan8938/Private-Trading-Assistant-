@@ -1707,7 +1707,7 @@ load();
       `<div class="c ft"><div class="l">Float turnover · 20D avg</div><div class="v">${fb ? f2(fb) : "–"}</div><div class="s">${fb ? (L.ft / fb).toFixed(1) + "x today vs avg" : ""}</div></div>` +
       `<div class="c ft"><div class="l">Last 5 days combined</div><div class="v">${f2(f5)}</div><div class="s">of the float traded</div></div>` +
       `<div class="c ft"><div class="l">Days to trade the float</div><div class="v">${fb ? Math.round(100 / fb) + " days" : "–"}</div><div class="s">at the 20D average pace</div></div>`
-      : `<div class="c ft" style="grid-column:1/-1"><div class="l">Float turnover</div><div class="v">–</div><div class="s">Moomoo gave no share count for this symbol</div></div>`) +
+      : `<div class="c ft" style="grid-column:1/-1"><div class="l">Float turnover</div><div class="v">–</div><div class="s">${D.why ? "Reason: " + D.why : "Moomoo gave no share count for this symbol"}</div></div>`) +
       `<div class="c"><div class="l">5-day avg vs 20-day</div><div class="v ${base ? cl(t5 / base - 1) : "tvf"}">${base ? pc(t5 / base - 1) : "–"}</div><div class="s">${$m(t5)} per day</div></div>` +
       `<div class="c"><div class="l">Highest turnover in</div><div class="v">${cnt >= R.length - 1 ? "1 year" : cnt + " days"}</div><div class="s">since a bigger day</div></div>`;
     let h = "<thead><tr><th>Date</th><th>Turnover</th><th>vs 20D</th><th class=\"f\">Float %</th><th>Price</th></tr></thead><tbody>";
@@ -1723,7 +1723,7 @@ load();
     $("tsp").innerHTML = svg + (pts.length > 1 ? `<polyline points="${pts.join(" ")}" fill="none" stroke="#d1d4dc" stroke-width="1.2" stroke-dasharray="3 2"/>` : "");
     $("tcaptxt").textContent = useF ? "60 days · % of float · line = 20D avg" : "60 days · line = 20D avg";
     $("tm1").classList.toggle("on", !useF); $("tm2").classList.toggle("on", useF);
-    $("tstat").textContent = `${R.length} trading days · % vs the stock's own previous 20-day average · latest ${L.d}` + (D.float > 0 ? ` · float ${fx(D.float)} shares (Moomoo outstanding shares, current)` : "");
+    $("tstat").textContent = `${R.length} trading days · % vs the stock's own previous 20-day average · latest ${L.d}` + (D.float > 0 ? ` · float ${fx(D.float)} shares (${D.how || "Moomoo outstanding shares"}, current)` : "");
   }
   async function load(force){
     if(!isOpen() && force !== "open") return;
@@ -1733,7 +1733,7 @@ load();
       const j = await (await fetch(`${BRIDGE.replace(/\/+$/, "")}/turnover?symbol=${encodeURIComponent(sym)}${force === true ? "&force=1" : ""}`)).json();
       if(j.error || !j.rows) throw new Error(j.error || "no data");
       if(sym !== symbol) return;
-      D = {symbol:j.symbol, float:+j.float || 0, issued:+j.issued || 0, floatOn:j.float_on, rows:calc(j.rows.filter(r => r.t > 0), +j.float || 0)}; if(!D.rows.length) throw new Error("no turnover data for " + sym); render();
+      D = {symbol:j.symbol, why:j.float_why || (j.float === undefined ? 'the bridge is the old version: replace moomoo_bridge.py and restart it' : ''), how:j.float_how || '', float:+j.float || 0, issued:+j.issued || 0, floatOn:j.float_on, rows:calc(j.rows.filter(r => r.t > 0), +j.float || 0)}; if(!D.rows.length) throw new Error("no turnover data for " + sym); render();
     }catch(e){ $("tstat").textContent = e instanceof TypeError ? "Cannot reach the bridge. Is the new moomoo_bridge.py running?" : "Could not load " + sym + ": " + e.message; }
   }
   window.tovLoad = f => load(f === "open" ? "open" : f);
