@@ -238,12 +238,17 @@ body.nopanel #watch{display:none}
 #tcards{display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:6px 10px 2px}
 #tcards .c{background:#1b1f27;border-radius:8px;padding:6px 9px}
 #tcards .l{font-size:11px;color:var(--mute)}#tcards .v{font-size:15px;font-weight:600;margin-top:1px}#tcards .s{font-size:11px;color:var(--mute)}
-#tcap{font-size:11px;color:var(--mute);padding:6px 12px 0}
+#tcap{font-size:11px;color:var(--mute);padding:6px 12px 0;display:flex;align-items:center;gap:4px}
+#tcap span{margin-right:auto}
+#tcap button{padding:2px 9px;font-size:11px;border-radius:12px;border:1px solid var(--line);color:var(--mute)}
+#tcap button.on{color:#6ea0ff;border-color:#2962ff88;background:#2962ff22}
+#tcards .c.ft{background:#2962ff1f}
+#ttbl th.f{color:#6ea0ff}#ttbl td.fcol{background:#ffffff0a}
 #tsp{width:calc(100% - 24px);margin:0 12px;display:block}
 #tscroll{overflow:auto;flex:1;min-height:0;border-top:1px solid var(--line);margin-top:6px}
 #ttbl{width:100%;border-collapse:collapse;table-layout:fixed;font-size:11.5px;font-variant-numeric:tabular-nums}
 #ttbl thead th{position:sticky;top:0;background:var(--bg);z-index:2;text-align:right;color:var(--mute);font-weight:500;padding:5px 4px}
-#ttbl th:first-child,#ttbl td:first-child{text-align:left;width:74px;padding-left:10px}
+#ttbl th:first-child,#ttbl td:first-child{text-align:left;width:64px;padding-left:10px}
 #ttbl td{padding:4px;text-align:right;border-top:1px solid var(--line);line-height:1.25}
 #ttbl td small{display:block;color:var(--mute);font-size:10.5px}
 #ttbl td.hi{background:#ff980026}#ttbl td.lo{background:#2962ff26}
@@ -314,7 +319,7 @@ body.nopanel #watch{display:none}
     <div id="th"><h3 id="thtitle">Turnover</h3><button id="tsave" title="Save this stock's daily data as an Excel file">Save Excel</button><button id="tref" aria-label="Refresh" title="Fetch the latest day">↻</button></div>
     <div id="tstat">Select a stock on the chart.</div>
     <div id="tcards"></div>
-    <div id="tcap">Last 60 days · bars = daily turnover · line = 20-day average</div>
+    <div id="tcap"><span id="tcaptxt"></span><button id="tm1" class="on">$ turnover</button><button id="tm2">Float %</button></div>
     <svg id="tsp" viewBox="0 0 316 70" role="img" aria-label="Sixty day turnover bars with 20 day average line"></svg>
     <div id="tscroll"><table id="ttbl"></table></div>
   </div>
@@ -1670,17 +1675,19 @@ load();
 /* ---- Single-stock turnover panel (follows the chart symbol) ---- */
 (function(){
   const MON = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"], WD = ["Sun","Mon","Tue","Wed","Thu","Fri","Sat"];
-  let D = null, shownSym = "";
+  let D = null, shownSym = "", MODE = store.get("td_tovmode") === "2" ? 2 : 1;
   const $m = v => v >= 1e9 ? "$" + (v / 1e9).toFixed(v >= 1e10 ? 1 : 2) + "B" : v >= 1e6 ? "$" + (v / 1e6).toFixed(v >= 1e8 ? 0 : 1) + "M" : "$" + Math.round(v / 1e3) + "K";
   const pc = p => (p > 0 ? "+" : "") + Math.round(p * 100) + "%", cl = p => p > 0.02 ? "tvu" : p < -0.02 ? "tvd" : "tvf";
   const isOpen = () => !$("ptov").hidden && !document.body.classList.contains("nopanel");
-  function calc(rows){   /* newest first, with ratio vs the previous 20 days and the day's price change */
+  function calc(rows, fl){   /* newest first, with ratio vs the previous 20 days and the day's price change */
     const asc = rows.slice().sort((a, b) => a.d < b.d ? -1 : 1);
     asc.forEach((r, i) => {
       let sum = 0, n = 0; for(let k = Math.max(0, i - 20); k < i; k++){ if(asc[k].t > 0){ sum += asc[k].t; n++; } }
       r.avg = n >= 15 ? sum / n : null; r.p = r.avg && r.t > 0 ? r.t / r.avg - 1 : null;
       r.pr = i > 0 && asc[i-1].c > 0 && r.c > 0 ? (r.c / asc[i-1].c - 1) * 100 : null;
+      r.ft = fl > 0 && r.v > 0 ? r.v / fl * 100 : null;
     });
+    asc.forEach((r, i) => { let sum = 0, n = 0; for(let k = Math.max(0, i - 20); k < i; k++){ if(asc[k].ft > 0){ sum += asc[k].ft; n++; } } r.fa = n >= 15 ? sum / n : null; });
     return asc.reverse();
   }
   function render(){
@@ -1690,21 +1697,33 @@ load();
     const t5 = R.slice(0, 5).reduce((a, r) => a + (r.t || 0), 0) / Math.min(5, R.length), base = L.avg;
     let cnt = 0; for(let i = 1; i < R.length; i++){ if(R[i].t >= L.t) break; cnt++; }
     const pd = d => { const x = new Date(d + "T00:00:00Z"); return {md:`${WD[x.getUTCDay()]} ${x.getUTCDate()} ${MON[x.getUTCMonth()]}`, y:x.getUTCFullYear()}; };
+    const hasF = D.float > 0 && L.ft != null, f5 = R.slice(0, 5).reduce((a, r) => a + (r.ft || 0), 0), fb = L.fa;
+    const fx = v => v >= 1e9 ? (v / 1e9).toFixed(1) + "B" : (v / 1e6).toFixed(0) + "M", f2 = v => v < 10 ? v.toFixed(2) + "%" : v.toFixed(1) + "%";
     $("tcards").innerHTML =
       `<div class="c"><div class="l">Latest · ${pd(L.d).md}</div><div class="v">${$m(L.t)}</div><div class="s">${L.pr == null ? "" : (L.pr > 0 ? "+" : "") + L.pr.toFixed(1) + "% price"}</div></div>` +
       `<div class="c"><div class="l">vs 20-day avg</div><div class="v ${L.p == null ? "tvf" : cl(L.p)}">${L.p == null ? "–" : pc(L.p)}</div><div class="s">${base ? "avg " + $m(base) : ""}</div></div>` +
+      (hasF ?
+      `<div class="c ft"><div class="l">Float turnover · latest</div><div class="v">${f2(L.ft)}</div><div class="s">${fx(L.v)} of ${fx(D.float)} float</div></div>` +
+      `<div class="c ft"><div class="l">Float turnover · 20D avg</div><div class="v">${fb ? f2(fb) : "–"}</div><div class="s">${fb ? (L.ft / fb).toFixed(1) + "x today vs avg" : ""}</div></div>` +
+      `<div class="c ft"><div class="l">Last 5 days combined</div><div class="v">${f2(f5)}</div><div class="s">of the float traded</div></div>` +
+      `<div class="c ft"><div class="l">Days to trade the float</div><div class="v">${fb ? Math.round(100 / fb) + " days" : "–"}</div><div class="s">at the 20D average pace</div></div>`
+      : `<div class="c ft" style="grid-column:1/-1"><div class="l">Float turnover</div><div class="v">–</div><div class="s">Moomoo gave no share count for this symbol</div></div>`) +
       `<div class="c"><div class="l">5-day avg vs 20-day</div><div class="v ${base ? cl(t5 / base - 1) : "tvf"}">${base ? pc(t5 / base - 1) : "–"}</div><div class="s">${$m(t5)} per day</div></div>` +
       `<div class="c"><div class="l">Highest turnover in</div><div class="v">${cnt >= R.length - 1 ? "1 year" : cnt + " days"}</div><div class="s">since a bigger day</div></div>`;
-    let h = "<thead><tr><th>Date</th><th>Turnover</th><th>vs 20D</th><th>Price</th></tr></thead><tbody>";
+    let h = "<thead><tr><th>Date</th><th>Turnover</th><th>vs 20D</th><th class=\"f\">Float %</th><th>Price</th></tr></thead><tbody>";
     R.forEach((r, i) => { const p = pd(r.d), c = r.p == null ? "" : r.p >= 0.15 ? "hi" : r.p <= -0.15 ? "lo" : "";
-      h += `<tr${i === 0 ? ' class="now"' : ""}><td>${p.md}<small>${p.y}${r.d === today ? " · live" : ""}</small></td><td>${$m(r.t)}</td><td class="${c} ${r.p == null ? "tvf" : cl(r.p)}">${r.p == null ? "" : pc(r.p)}</td><td style="color:${r.pr == null ? "var(--mute)" : r.pr >= 0 ? "#26a69a" : "#ef5350"}">${r.pr == null ? "–" : (r.pr > 0 ? "+" : "") + r.pr.toFixed(1) + "%"}</td></tr>`; });
+      h += `<tr${i === 0 ? ' class="now"' : ""}><td>${p.md}<small>${p.y}${r.d === today ? " · live" : ""}</small></td><td>${$m(r.t)}</td><td class="${c} ${r.p == null ? "tvf" : cl(r.p)}">${r.p == null ? "" : pc(r.p)}</td><td class="fcol">${r.ft == null ? "–" : f2(r.ft)}</td><td style="color:${r.pr == null ? "var(--mute)" : r.pr >= 0 ? "#26a69a" : "#ef5350"}">${r.pr == null ? "–" : (r.pr > 0 ? "+" : "") + r.pr.toFixed(1) + "%"}</td></tr>`; });
     $("ttbl").innerHTML = h + "</tbody>";
-    const N = Math.min(60, R.length), win = R.slice(0, N).reverse(), mx = Math.max(...win.map(r => r.t || 0)) * 1.08 || 1, bw = 316 / N; let svg = "", pts = [];
-    win.forEach((r, i) => { const hh = (r.t || 0) / mx * 62, col = r.p == null ? "#3a3f4b" : r.p >= 0.15 ? "#ffb74d" : r.p <= -0.15 ? "#6ea0ff" : "#4a505c";
+    const useF = MODE === 2 && D.float > 0, key = useF ? "ft" : "t", akey = useF ? "fa" : "avg";
+    const N = Math.min(60, R.length), win = R.slice(0, N).reverse(), mx = Math.max(...win.map(r => r[key] || 0)) * 1.08 || 1, bw = 316 / N; let svg = "", pts = [];
+    const ratio = r => { const a = useF ? r.fa : r.avg, v = r[key]; return a && v > 0 ? v / a - 1 : null; };
+    win.forEach((r, i) => { const hh = (r[key] || 0) / mx * 62, pp = ratio(r), col = pp == null ? "#3a3f4b" : pp >= 0.15 ? "#ffb74d" : pp <= -0.15 ? "#6ea0ff" : "#4a505c";
       svg += `<rect x="${(i * bw + 0.6).toFixed(1)}" y="${(66 - hh).toFixed(1)}" width="${(bw - 1.2).toFixed(1)}" height="${hh.toFixed(1)}" fill="${col}" rx="1"/>`;
-      if(r.avg) pts.push(`${(i * bw + bw / 2).toFixed(1)},${(66 - r.avg / mx * 62).toFixed(1)}`); });
+      if(r[akey]) pts.push(`${(i * bw + bw / 2).toFixed(1)},${(66 - r[akey] / mx * 62).toFixed(1)}`); });
     $("tsp").innerHTML = svg + (pts.length > 1 ? `<polyline points="${pts.join(" ")}" fill="none" stroke="#d1d4dc" stroke-width="1.2" stroke-dasharray="3 2"/>` : "");
-    $("tstat").textContent = `${R.length} trading days · % vs the stock's own previous 20-day average · latest ${L.d}`;
+    $("tcaptxt").textContent = useF ? "60 days · % of float · line = 20D avg" : "60 days · line = 20D avg";
+    $("tm1").classList.toggle("on", !useF); $("tm2").classList.toggle("on", useF);
+    $("tstat").textContent = `${R.length} trading days · % vs the stock's own previous 20-day average · latest ${L.d}` + (D.float > 0 ? ` · float ${fx(D.float)} shares (Moomoo outstanding shares, current)` : "");
   }
   async function load(force){
     if(!isOpen() && force !== "open") return;
@@ -1714,24 +1733,26 @@ load();
       const j = await (await fetch(`${BRIDGE.replace(/\/+$/, "")}/turnover?symbol=${encodeURIComponent(sym)}${force === true ? "&force=1" : ""}`)).json();
       if(j.error || !j.rows) throw new Error(j.error || "no data");
       if(sym !== symbol) return;
-      D = {symbol:j.symbol, rows:calc(j.rows.filter(r => r.t > 0))}; if(!D.rows.length) throw new Error("no turnover data for " + sym); render();
+      D = {symbol:j.symbol, float:+j.float || 0, issued:+j.issued || 0, floatOn:j.float_on, rows:calc(j.rows.filter(r => r.t > 0), +j.float || 0)}; if(!D.rows.length) throw new Error("no turnover data for " + sym); render();
     }catch(e){ $("tstat").textContent = e instanceof TypeError ? "Cannot reach the bridge. Is the new moomoo_bridge.py running?" : "Could not load " + sym + ": " + e.message; }
   }
   window.tovLoad = f => load(f === "open" ? "open" : f);
   $("tref").onclick = () => load(true);
+  $("tm1").onclick = () => { MODE = 1; store.set("td_tovmode", "1"); render(); };
+  $("tm2").onclick = () => { MODE = 2; store.set("td_tovmode", "2"); render(); };
   setInterval(() => { if(isOpen() && symbol !== shownSym) load(false); }, 600);
   function loadXlsx(){ return window.XLSX ? Promise.resolve() : new Promise((res, rej) => { const sc = document.createElement("script"); sc.src = "https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"; sc.onload = res; sc.onerror = () => rej(new Error("could not load the Excel library")); document.head.appendChild(sc); }); }
   $("tsave").onclick = async () => {
     if(!D){ $("tstat").textContent = "Nothing to save yet."; return; }
     try{
       await loadXlsx();
-      const aoa = [["Date", "Turnover (USD millions)", "Volume (shares)", "Close (USD)", "Price change %", "20-day avg turnover (USD millions)", "Turnover vs 20-day avg"],
-        ...D.rows.map(r => [new Date(r.d + "T00:00:00Z"), Math.round(r.t / 1e3) / 1e3, r.v, r.c, r.pr == null ? null : Math.round(r.pr * 100) / 10000, r.avg ? Math.round(r.avg / 1e3) / 1e3 : null, r.p == null ? null : Math.round(r.p * 10000) / 10000])];
-      const ws = XLSX.utils.aoa_to_sheet(aoa, {cellDates:true}); ws["!cols"] = [{wch:12}, {wch:22}, {wch:16}, {wch:12}, {wch:14}, {wch:30}, {wch:22}]; ws["!freeze"] = {ySplit:1};
+      const aoa = [["Date", "Turnover (USD millions)", "Volume (shares)", "Close (USD)", "Price change %", "20-day avg turnover (USD millions)", "Turnover vs 20-day avg", "Float turnover %", "20-day avg float turnover %", "Float shares (Moomoo outstanding)"],
+        ...D.rows.map(r => [new Date(r.d + "T00:00:00Z"), Math.round(r.t / 1e3) / 1e3, r.v, r.c, r.pr == null ? null : Math.round(r.pr * 100) / 10000, r.avg ? Math.round(r.avg / 1e3) / 1e3 : null, r.p == null ? null : Math.round(r.p * 10000) / 10000, r.ft == null ? null : Math.round(r.ft * 1e4) / 1e6, r.fa == null ? null : Math.round(r.fa * 1e4) / 1e6, D.float || null])];
+      const ws = XLSX.utils.aoa_to_sheet(aoa, {cellDates:true}); ws["!cols"] = [{wch:12}, {wch:22}, {wch:16}, {wch:12}, {wch:14}, {wch:30}, {wch:22}, {wch:16}, {wch:26}, {wch:30}]; ws["!freeze"] = {ySplit:1};
       Object.keys(ws).forEach(k => { if(k[0] === "!") return; const c = XLSX.utils.decode_cell(k); if(c.r < 1 || ws[k].t !== "n" && ws[k].t !== "d") return;
-        ws[k].z = c.c === 0 ? "yyyy-mm-dd" : c.c === 1 || c.c === 5 ? "#,##0.0" : c.c === 2 ? "#,##0" : c.c === 3 ? "0.00" : "0.0%"; });
+        ws[k].z = c.c === 0 ? "yyyy-mm-dd" : c.c === 1 || c.c === 5 ? "#,##0.0" : c.c === 2 ? "#,##0" : c.c === 3 ? "0.00" : c.c === 9 ? "#,##0" : c.c === 7 || c.c === 8 ? "0.00%" : "0.0%"; });
       const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, D.symbol.slice(0, 28));
-      const wi = XLSX.utils.aoa_to_sheet([["Source", "Moomoo OpenD daily candles (unadjusted)"], ["Saved", new Date().toISOString()], ["Turnover", "Dollar value traded that day"], ["vs 20-day avg", "That day's turnover divided by the average of the previous 20 trading days, minus 1"], ["Note", "The latest day is a partial session if saved while the market is open"]]); wi["!cols"] = [{wch:16}, {wch:90}];
+      const wi = XLSX.utils.aoa_to_sheet([["Source", "Moomoo OpenD daily candles (unadjusted)"], ["Saved", new Date().toISOString()], ["Turnover", "Dollar value traded that day"], ["vs 20-day avg", "That day's turnover divided by the average of the previous 20 trading days, minus 1"], ["Float turnover", "Daily volume divided by Moomoo's outstanding (circulating) share count, using today's share count for every day"], ["Note", "The latest day is a partial session if saved while the market is open"]]); wi["!cols"] = [{wch:16}, {wch:90}];
       XLSX.utils.book_append_sheet(wb, wi, "Info");
       XLSX.writeFile(wb, `${D.symbol}-turnover-${new Date().toISOString().slice(0, 10)}.xlsx`);
       $("tstat").textContent = "Saved " + D.rows.length + " days to your Downloads folder as an Excel file.";
