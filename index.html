@@ -1497,14 +1497,21 @@ load();
     }
     chart.updateData(bar);
   }
+  function liveInfo(q, before){      /* keep the stock card (price, change, volume, range) moving with the chart */
+    if(!(q.price > 0) || q.sym !== symbol) return;
+    const t = ny(), rth = t.wd !== "Sat" && t.wd !== "Sun" && t.min >= 570 && t.min <= 960;
+    try{ renderInfo({sym:q.sym, name:$("iname").textContent || q.name || q.sym, price:q.price, change:q.chg, pct:q.pct, open:q.open, high:q.high, low:q.low, prev:q.prev,
+      vol:q.vol, avg:before && before.avg, w52lo:q.lo52, w52hi:q.hi52, mkt:rth, cur:"USD", ts:Date.now() / 1000, meta:$("imeta").textContent || "Moomoo"}); }catch(e){}
+  }
   async function tick(){
     if(busy || document.hidden || !LIVE || CSRC !== "moomoo"){ paint(); return; }
     busy = true;
     try{
       const syms = [symbol, ...WATCH.filter(s => s !== symbol)].slice(0, 60);
       const qs = await moomooQuotes(syms);
-      qs.forEach(q => { if(q.price !== null){ QUOTES[q.sym] = q; } });
-      const mine = qs.find(q => q.sym === symbol); if(mine) applyQuote(mine);
+      const before = Object.assign({}, QUOTES[symbol]);
+      qs.forEach(q => { if(q.price !== null){ QUOTES[q.sym] = Object.assign({}, QUOTES[q.sym], q); } });
+      const mine = qs.find(q => q.sym === symbol); if(mine){ applyQuote(mine); liveInfo(mine, before); if(hoverIdx === null && !$("pdw").hidden){ try{ renderDW(); }catch(e){} } }
       okAt = Date.now(); errMsg = "";
       $("wstamp").textContent = "Live " + hhmm(Date.now()) + " · Moomoo";
       markWatch(); if(Date.now() - lastSave > 15000){ lastSave = Date.now(); saveQ(); }
