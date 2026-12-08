@@ -272,6 +272,12 @@ body.nopanel #watch{display:none}
 #ffoot button{border:1px solid var(--line);padding:8px 12px;border-radius:8px}
 #ffoot .ok{margin-left:auto;background:#f0f0f0;color:#131722;padding:8px 22px;font-weight:600}
 @media(max-width:760px){#watch{position:fixed;top:46px;right:48px;bottom:0;width:min(340px,calc(100vw - 100px));z-index:15;background:var(--bg)}body{grid-template-columns:48px 1fr 0 48px}#menu{left:10px;width:calc(100vw - 20px)}#key{display:none}}
+#cyh{display:flex;align-items:center;justify-content:space-between;padding:10px 12px 6px}#cyh h3{margin:0;font-size:13px}.cyzh{color:var(--mute);font-weight:400;font-size:11px;margin-left:4px}
+#cyrefresh{background:none;border:0;color:var(--mute);cursor:pointer;font-size:15px}#cystat{padding:0 12px 8px;color:var(--mute);font-size:11px;line-height:1.4}#cybody{overflow:auto;padding:0 12px 12px}
+.cyph{border:1px solid #2a2f3a;border-radius:8px;padding:10px 12px;margin-bottom:10px;background:#161a22}.cyph b{font-size:17px}.cyph .zh{color:var(--mute);margin-left:6px;font-size:12px}
+.cyph.hike b{color:#ef5350}.cyph.peak b{color:#ffa726}.cyph.cut b{color:#26a69a}.cyph.low b{color:#42a5f5}.cyph p{margin:6px 0 0;font-size:11.5px;line-height:1.45;color:#c9ced8}
+.cyrow{display:flex;justify-content:space-between;padding:5px 0;border-bottom:1px solid #1d222c;font-size:12px}.cyrow span:first-child{color:var(--mute)}.cyrow .up{color:#ef5350}.cyrow .dn{color:#26a69a}
+.cyh2{margin:12px 0 4px;font-size:11px;color:var(--mute);text-transform:uppercase;letter-spacing:.04em}.cynote{margin-top:10px;font-size:10.5px;color:var(--mute);line-height:1.4}
 </style>
 </head>
 <body>
@@ -329,6 +335,11 @@ body.nopanel #watch{display:none}
     <div id="estat">Press ↻ to load events from Moomoo.</div>
     <div id="elist"></div>
   </div>
+  <div id="pcyc" class="rp" hidden>
+    <div id="cyh"><h3>Economic cycle <span class="cyzh">经济周期</span></h3><button id="cyrefresh" title="Refresh" aria-label="Refresh">↻</button></div>
+    <div id="cystat">Press ↻ to load Fed rate decisions and CPI from Moomoo.</div>
+    <div id="cybody"></div>
+  </div>
 </div>
 <div id="rail">
   <div id="railtop">
@@ -336,6 +347,7 @@ body.nopanel #watch{display:none}
     <button data-t="dw" title="Candle data" aria-label="Candle data"><svg width="22" height="22" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5.5 2v3M5.5 12v4M12.5 2v6M12.5 14v2"/><rect x="3.5" y="5" width="4" height="7" rx=".5"/><rect x="10.5" y="8" width="4" height="6" rx=".5"/></svg></button>
     <button data-t="scr" title="Stock screener" aria-label="Stock screener"><svg width="22" height="22" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 3.5h13l-5 6v5l-3 1.5v-6.5z"/></svg></button>
     <button data-t="eco" title="Economic calendar (CPI, Non-Farm, FOMC, Fed rate)" aria-label="Economic calendar"><svg width="22" height="22" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="3.5" width="13" height="12" rx="1.5"/><path d="M2.5 7.5h13M6 2v3M12 2v3M6 11h2M10 11h2"/></svg></button>
+    <button data-t="cyc" title="Economic cycle (Fed rate + CPI phase)" aria-label="Economic cycle"><svg width="22" height="22" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 8a5.5 5.5 0 0 0-10-2.8M3.5 10a5.5 5.5 0 0 0 10 2.8"/><path d="M4.5 2.5v3h3M13.5 15.5v-3h-3"/></svg></button>
     <button data-t="etf" title="Sector ETF turnover (daily)" aria-label="Sector ETF turnover"><svg width="22" height="22" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3 15V9M7.5 15V4M12 15V7M16 15H2"/></svg></button>
     <button data-t="tov" title="Stock turnover (follows the chart)" aria-label="Stock turnover"><svg width="22" height="22" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="9" r="6.5"/><path d="M9 5.5v7M11 7.2c-.4-.6-1.1-.9-2-.9-1.1 0-1.9.5-1.9 1.3 0 1.9 4 .9 4 2.9 0 .8-.9 1.4-2.1 1.4-1 0-1.7-.4-2.1-1"/></svg></button>
   </div>
@@ -783,7 +795,7 @@ chart.subscribeAction("onCrosshairChange", c => {
   const idx = c && c.dataIndex !== undefined ? c.dataIndex : null;
   if(idx !== hoverIdx){ hoverIdx = idx; if(!$("pdw").hidden) renderDW(); }
 });
-const PANELS = {wl:"pwl", dw:"pdw", scr:"pscr", eco:"peco", tov:"ptov"};
+const PANELS = {wl:"pwl", dw:"pdw", scr:"pscr", eco:"peco", cyc:"pcyc", tov:"ptov"};
 $("railtop").onclick = e => {
   const b = e.target.closest("button"); if(!b) return;
   if(b.dataset.t === "etf"){ if(window.etfToggle) window.etfToggle(); return; }
@@ -794,6 +806,7 @@ $("railtop").onclick = e => {
   Object.entries(PANELS).forEach(([k, id]) => $(id).hidden = k !== b.dataset.t);
   if(!collapse && b.dataset.t === "dw") renderDW();
   if(!collapse && b.dataset.t === "eco" && window.econLoad) window.econLoad();
+  if(!collapse && b.dataset.t === "cyc" && window.cycLoad) window.cycLoad(false);
   if(!collapse && b.dataset.t === "tov" && window.tovLoad) window.tovLoad(false);
 };
 if(innerWidth < 760){ document.body.classList.add("nopanel"); $("railtop").querySelector(".on").classList.remove("on"); }
@@ -1632,6 +1645,78 @@ load();
   $("erefresh").onclick = () => load(true);
   $("echips").onclick = e => { const b = e.target.closest("button"); if(!b) return; if(b.id === "eall"){ ALLCPI = !ALLCPI; store.set("td_econall", ALLCPI ? "1" : "0"); render.scrolled = false; render(); return; } KIND = b.dataset.k; [...$("echips").children].forEach(x => x.classList.toggle("on", x === b)); render.scrolled = false; render(); };
   setInterval(() => { if(!$("peco").hidden) { if(Date.now() - loadedAt > 300000) load(true); else render(); } }, 60000);
+})();
+/* ---- Economic cycle tab: phase from Fed rate decisions + CPI (framework doc: Economic Cycle Investment Framework) ---- */
+(function(){
+  let EV = [], loadedAt = 0;
+  const nums = v => (String(v == null ? "" : v).replace(/,/g, "").match(/-?\d*\.?\d+/g) || []).map(Number);
+  const rateOf = v => { const n = (String(v == null ? "" : v).replace(/,/g, "").match(/\d*\.?\d+/g) || []).map(Number); return n.length ? Math.max.apply(null, n) : null; };   /* "3.50-3.75%" -> 3.75 */
+  const pctOf = v => { const n = nums(v); return n.length ? n[0] : null; };
+  const DAY = 864e5;
+  const PH = {
+    hike:{en:"Hiking", zh:"加息期", act:"Build the mid-term position in tranches, don't chase. / 分批建立中期仓位，不追高。"},
+    peak:{en:"Peak hold", zh:"高位持平", act:"Finish building, keep a cash buffer, wait for the first cut. / 完成建仓，留现金缓冲，等待首次降息。"},
+    cut:{en:"Cutting", zh:"降息期", act:"Sell the mid-term position in tranches and move the money into short-term trading. / 分批卖出中期仓位，资金转入短线交易。"},
+    low:{en:"Low hold", zh:"低位持平", act:"Keep the mid-term position small, short-term trading leads, watch whether inflation turns up. / 中期仓位保持低位，以短线交易为主，观察通胀是否回升。"}
+  };
+  /* decisions: [{ts, rate, prev}] -> {phase, ds}; window of 6 months, rate moves smaller than 0.01 count as no change */
+  function classify(dec, now){
+    const ds = dec.filter(d => d.ts <= now && d.rate != null).sort((a, b) => a.ts - b.ts);
+    if(!ds.length) return {phase:null, ds};
+    ds.forEach((d, i) => { const base = d.prev != null ? d.prev : (i ? ds[i-1].rate : null); d.delta = base == null ? 0 : (Math.abs(d.rate - base) < 0.01 ? 0 : d.rate - base); });
+    const recent = ds.filter(d => d.delta && now - d.ts <= 183 * DAY);
+    const last = ds.slice().reverse().find(d => d.delta);
+    if(recent.length) return {phase:recent[recent.length - 1].delta > 0 ? "hike" : "cut", ds};
+    if(last) return {phase:last.delta > 0 ? "peak" : "low", ds};
+    return {phase:null, ds};
+  }
+  function trend(vals){            /* vals oldest -> newest, last three */
+    const v = vals.slice(-3); if(v.length < 3) return null;
+    const d = v[2] - v[0]; return Math.abs(d) < 0.1 ? "flat" : d > 0 ? "up" : "down";
+  }
+  window.cycClassify = classify; window.cycTrend = trend; window.cycRateOf = rateOf;
+  const esc = t => String(t).replace(/</g, "&lt;");
+  const fmtD = t => new Date(t).toLocaleDateString([], {day:"numeric", month:"short", year:"numeric"});
+  const sgn = (x, d) => (x > 0 ? "+" : "") + x.toFixed(d == null ? 2 : d);
+  function render(){
+    const now = Date.now(), past = EV.filter(e => e.ts <= now && e.actual != null && String(e.actual) !== "" && String(e.actual) !== "--");
+    const dec = past.filter(e => e.kind === "rate").map(e => ({ts:e.ts, rate:rateOf(e.actual), prev:rateOf(e.prev), title:e.title}));
+    const cpi = past.filter(e => e.kind === "cpi" && /yoy/i.test(e.title));
+    const head = cpi.filter(e => !/core/i.test(e.title)).map(e => ({ts:e.ts, v:pctOf(e.actual)})).filter(x => x.v != null);
+    const core = cpi.filter(e => /core/i.test(e.title)).map(e => ({ts:e.ts, v:pctOf(e.actual)})).filter(x => x.v != null);
+    const r = classify(dec, now), ph = r.phase ? PH[r.phase] : null;
+    const last = r.ds[r.ds.length - 1], hv = head[head.length - 1], tr = trend(head.map(x => x.v));
+    let h = "";
+    if(ph) h += `<div class="cyph ${r.phase}"><b>${ph.en}</b><span class="zh">${ph.zh}</span><p>${ph.act}</p></div>`;
+    else h += `<div class="cyph"><b>Unknown</b><span class="zh">无法判断</span><p>No rate change found in the loaded window (about 14 months). The bridge may not return older decisions. / 已加载的时间范围内没有找到利率变动。</p></div>`;
+    h += `<div class="cyh2">Now</div>`;
+    if(last) h += `<div class="cyrow"><span>Fed rate (upper)</span><span><b>${last.rate.toFixed(2)}%</b> ${last.delta ? `<span class="${last.delta > 0 ? "up" : "dn"}">${sgn(last.delta)}</span>` : "no change"} · ${fmtD(last.ts)}</span></div>`;
+    if(hv) h += `<div class="cyrow"><span>CPI YoY</span><span><b>${hv.v.toFixed(1)}%</b> · ${fmtD(hv.ts)}${tr ? ` · trend <span class="${tr === "up" ? "up" : tr === "down" ? "dn" : ""}">${tr === "up" ? "rising ↗" : tr === "down" ? "falling ↘" : "flat →"}</span>` : ""}</span></div>`;
+    const cv = core[core.length - 1];
+    if(cv) h += `<div class="cyrow"><span>Core CPI YoY</span><span><b>${cv.v.toFixed(1)}%</b> · ${fmtD(cv.ts)}</span></div>`;
+    if(last && hv){ const rr = last.rate - hv.v; h += `<div class="cyrow"><span>Real rate (rate − CPI)</span><span><b>${sgn(rr, 1)}%</b></span></div>`; }
+    h += `<div class="cyh2">Fed rate decisions / 利率决议</div>`;
+    h += r.ds.slice(-6).reverse().map(d => `<div class="cyrow"><span>${fmtD(d.ts)}</span><span>${d.rate.toFixed(2)}% ${d.delta ? `<span class="${d.delta > 0 ? "up" : "dn"}">${sgn(d.delta)}</span>` : "hold"}</span></div>`).join("") || `<div class="cyrow"><span>–</span><span>none loaded</span></div>`;
+    h += `<div class="cyh2">CPI YoY / 通胀同比</div>`;
+    h += head.slice(-4).reverse().map(x => `<div class="cyrow"><span>${fmtD(x.ts)}</span><span>${x.v.toFixed(1)}%</span></div>`).join("") || `<div class="cyrow"><span>–</span><span>none loaded</span></div>`;
+    h += `<div class="cynote">Phase rule: a rate move in the last 6 months decides Hiking or Cutting; otherwise the last move decides Peak hold or Low hold. A framework, not investment advice. / 阶段规则：最近 6 个月有加息或降息，就是加息期或降息期；否则按最近一次变动判断高位或低位持平。这不是投资建议。</div>`;
+    $("cybody").innerHTML = h;
+  }
+  async function load(force){
+    if(!force && Date.now() - loadedAt < 600000 && EV.length){ render(); return; }
+    $("cystat").textContent = "Loading from Moomoo (first load takes about 10 seconds)…";
+    try{
+      const j = await (await fetch(`${BRIDGE.replace(/\/+$/, "")}/cycle`)).json();
+      if(j.error || !j.events) throw new Error(j.error || "no data");
+      EV = j.events; loadedAt = Date.now();
+      $("cystat").textContent = `${EV.length} releases · updated ${hhmm(Date.now())}`;
+      render();
+    }catch(e){
+      $("cystat").textContent = e instanceof TypeError ? "Cannot reach the bridge. Is moomoo_bridge.py running (new version)?" : "Could not load: " + e.message;
+    }
+  }
+  window.cycLoad = load;
+  $("cyrefresh").onclick = () => load(true);
 })();
 /* ---- Screener: keep the last result after a page refresh (until you press Run again) ---- */
 (function(){
