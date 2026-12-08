@@ -839,6 +839,7 @@ async function archMerge(list){
 }
 async function archStat(){ const n = await ARCH.count(); const b = $("bkp"); if(b) b.dataset.arch = n; }
 async function load(){
+  let moomooNote = "";
   store.set("td_sym", symbol); store.set("td_int", interval);
   status("Loading " + symbol + "…");
   if(shownSymbol !== symbol){ suspend = true; shownSymbol = null; drawn = []; selectedId = null; chart.removeOverlay(); suspend = false; }
@@ -852,8 +853,17 @@ async function load(){
       chart.applyNewData(await archMerge(j.values.map(v => ({timestamp:Date.parse(v.datetime.replace(" ", "T") + "Z"), open:+v.open, high:+v.high, low:+v.low, close:+v.close, volume:+(v.volume || 0)}))));
       exch = "Moomoo"; afterData(); showInfo();
       status(`${symbol} · ${interval} · Moomoo` + (ADJ === "all" ? " (dividend adjusted)" : " (unadjusted)"));
-    }catch(e){ status("Moomoo chart failed: " + (e instanceof TypeError ? "cannot reach the bridge at " + BRIDGE + " (is moomoo_bridge.py running?)" : e.message)); }
-    return;
+    }catch(e){
+      const why = e instanceof TypeError ? "cannot reach the bridge at " + BRIDGE + " (is moomoo_bridge.py running?)" : e.message;
+      if(key || PROXY_URL){ moomooNote = "Moomoo chart failed (" + why + ") · showing Twelve Data instead"; }   /* fall through to Twelve Data */
+      else {
+        /* never leave the previous stock's candles under the new symbol */
+        chart.applyNewData([]); exch = ""; try{ afterData(); }catch(_){}
+        status("Moomoo chart failed for " + symbol + ": " + why + " · switch Chart to Twelve Data to see it");
+        return;
+      }
+    }
+    if(!moomooNote) return;
   }
   if(!key && !PROXY_URL){ chart.applyNewData(demoData()); exch = ""; afterData(); showInfo(""); status("Demo data. Enter a Twelve Data key to load real quotes."); return; }
   try{
@@ -866,8 +876,8 @@ async function load(){
       return {timestamp:Date.parse(s+"Z"),open:+v.open,high:+v.high,low:+v.low,close:+v.close,volume:+(v.volume||0)};
     })));
     exch = (j.meta && j.meta.exchange) || ""; afterData(); showInfo(key);
-    status(`${j.meta?.symbol || symbol} · ${interval}`);
-  }catch(e){ status("Could not load data: " + e.message); }
+    status(moomooNote || `${j.meta?.symbol || symbol} · ${interval}`);
+  }catch(e){ chart.applyNewData([]); status("Could not load data for " + symbol + ": " + e.message); }
 }
 
 /* ---- UI ---- */
