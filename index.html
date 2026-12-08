@@ -389,6 +389,29 @@ const FIB_LEVELS = [[0,"#787b86"],[0.236,"#f23645"],[0.382,"#ff9800"],[0.5,"#4ca
   [1,"#787b86"],[1.618,"#2962ff"],[2.618,"#f23645"],[3.618,"#9c27b0"],[4.236,"#e91e63"]];
 const rgba = (hex, a) => { const n = parseInt(hex.slice(1), 16); return `rgba(${(n>>16)&255},${(n>>8)&255},${n&255},${a})`; };
 const fibPrices = pts => { const dv = pts[1].value - pts[0].value; return FIB_LEVELS.map(([r,c]) => ({r, c, price: pts[2].value + dv*r})); };
+/* RSI aligned with TradingView: Wilder's RMA smoothing (KLineCharts' stock RSI uses a plain rolling average) */
+const wilderRSI = (list, {params}) => {
+  const out = list.map(() => ({}));
+  params.forEach((p, k) => {
+    if(!(p > 0) || list.length <= p) return;
+    let g = 0, l = 0;
+    for(let i = 1; i <= p; i++){ const d = list[i].close - list[i-1].close; if(d >= 0) g += d; else l -= d; }
+    g /= p; l /= p;
+    out[p]["rsi" + (k+1)] = l === 0 ? 100 : 100 - 100 / (1 + g / l);
+    for(let i = p + 1; i < list.length; i++){
+      const d = list[i].close - list[i-1].close;
+      g = (g*(p-1) + Math.max(d,0)) / p; l = (l*(p-1) + Math.max(-d,0)) / p;
+      out[i]["rsi" + (k+1)] = l === 0 ? 100 : 100 - 100 / (1 + g / l);
+    }
+  });
+  return out;
+};
+klinecharts.registerIndicator({
+  name:"RSI", shortName:"RSI", calcParams:[14], precision:2, shouldOhlc:false, minValue:0, maxValue:100,
+  figures:[{key:"rsi1", title:"RSI1: ", type:"line"}],
+  regenerateFigures: params => params.map((p, i) => ({key:"rsi" + (i+1), title:"RSI" + (i+1) + ": ", type:"line"})),
+  calc: wilderRSI
+});
 klinecharts.registerOverlay({
   name: "fibExtension", totalStep: 4,
   needDefaultPointFigure: true, needDefaultXAxisFigure: true, needDefaultYAxisFigure: true,
@@ -1023,7 +1046,7 @@ $("menu").onclick = e => {
   if(b.dataset.g){ e.stopPropagation(); openSet(b.dataset.g); return; }
   const n = b.dataset.n;
   if(activeInd[n]){ chart.removeIndicator(activeInd[n], n); delete activeInd[n]; b.classList.remove("on"); b.parentElement.classList.remove("act"); dlg.classList.remove("open"); }
-  else { activeInd[n] = chart.createIndicator(n, b.dataset.o ? true : false, b.dataset.o ? {id:"candle_pane"} : undefined); b.classList.add("on"); b.parentElement.classList.add("act"); initParams(n); }
+  else { activeInd[n] = chart.createIndicator(n, b.dataset.o ? true : false, b.dataset.o ? {id:"candle_pane"} : undefined); b.classList.add("on"); b.parentElement.classList.add("act"); initParams(n); if(n === "RSI") chart.overrideIndicator({name:"RSI", calc:wilderRSI}, activeInd[n]); }
   store.set("td_inds", JSON.stringify(Object.keys(activeInd))); renderDW();
 };
 function initParams(n){
