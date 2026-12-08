@@ -1474,6 +1474,21 @@ async function runMoomoo(){
       note = " · 52-week check via Twelve Data";
     }
   }
+  /* Moomoo's screener RSI uses dividend-adjusted prices, so it reads higher than TradingView's for dividend payers; the bridge let a wider band through, now re-check with the exact RSI (Wilder, split-adjusted only, like TradingView) */
+  const rsiF = FILTERS.filter(f => f.f === "rsi");
+  if(rsiF.length){
+    if(!hasData()) note += " · RSI is Moomoo's own value (dividend-adjusted, can read higher than TradingView's); add a Twelve Data key for the exact RSI";
+    else if(pool.length > 40 && !confirm(`${pool.length} stocks passed. Calculating the exact RSI uses ${pool.length} Twelve Data credits (about ${Math.ceil(pool.length / PER_MIN)} min at ${PER_MIN}/min). Continue? (Cancel keeps Moomoo's RSI.)`)) note += " · RSI is Moomoo's own value (exact RSI skipped)";
+    else{
+      scrStat(`Calculating the exact RSI for ${pool.length} stocks…`);
+      const t = await tdBatch("time_series", pool.map(q => q.sym), {interval:"1day", outputsize:100}, scrStat);
+      const keep = []; let miss = 0;
+      pool.forEach(q => { const v = t[q.sym] && t[q.sym].values; const r = v ? rsi14(v.map(x => +x.close).reverse()) : NaN;
+        if(!isFinite(r)){ miss++; if(rsiF.every(f => nv(q.rsi) <= (f.op === "<" || f.op === "<=" ? +f.v : 1e9))) keep.push(q); return; }
+        q.rsi = r; if(rsiF.every(f => f.op === ">" ? r > f.v : f.op === ">=" ? r >= f.v : f.op === "<" ? r < f.v : r <= f.v)) keep.push(q); });
+      pool = keep; note += " · RSI re-checked (Wilder, like TradingView)" + (miss ? `, ${miss} without price data kept by Moomoo's value` : "");
+    }
+  }
   scrStat(`${pool.length} match (Moomoo)` + note);
   $("sres").innerHTML = pool.map(q => { const p = nv(q.pct), r = nv(q.rsi);
     return `<div class="wrow s" data-s="${q.sym}">${symCell(q.sym)}<span class="${cc(p)}">${fmt(nv(q.price))}</span><span class="${cc(p)}">${pct(p)}</span><span>${big(nv(q.vol))}</span><span>${big(q.avg)}</span><span>${isFinite(r) ? r.toFixed(1) : "–"}</span><button class="rm" data-add="${q.sym}" title="Add to watchlist" aria-label="Add ${q.sym} to watchlist">＋</button></div>`; }).join("");
