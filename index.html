@@ -390,7 +390,8 @@ const FIB_LEVELS = [[0,"#787b86"],[0.236,"#f23645"],[0.382,"#ff9800"],[0.5,"#4ca
 const rgba = (hex, a) => { const n = parseInt(hex.slice(1), 16); return `rgba(${(n>>16)&255},${(n>>8)&255},${n&255},${a})`; };
 const fibPrices = pts => { const dv = pts[1].value - pts[0].value; return FIB_LEVELS.map(([r,c]) => ({r, c, price: pts[2].value + dv*r})); };
 /* RSI aligned with TradingView: Wilder's RMA smoothing (KLineCharts' stock RSI uses a plain rolling average) */
-const wilderRSI = (list, {params}) => {
+const wilderRSI = (list, ind) => {
+  const params = (ind && (ind.calcParams || ind.params)) || [14];
   const out = list.map(() => ({}));
   params.forEach((p, k) => {
     if(!(p > 0) || list.length <= p) return;
@@ -409,7 +410,7 @@ const wilderRSI = (list, {params}) => {
 klinecharts.registerIndicator({
   name:"RSI", shortName:"RSI", calcParams:[14], precision:2, shouldOhlc:false, minValue:0, maxValue:100,
   figures:[{key:"rsi1", title:"RSI1: ", type:"line"}],
-  regenerateFigures: params => params.map((p, i) => ({key:"rsi" + (i+1), title:"RSI" + (i+1) + ": ", type:"line"})),
+  regenerateFigures: params => (params || [14]).map((p, i) => ({key:"rsi" + (i+1), title:"RSI" + (i+1) + ": ", type:"line"})),
   calc: wilderRSI
 });
 klinecharts.registerOverlay({
