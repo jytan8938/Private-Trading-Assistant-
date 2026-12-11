@@ -211,6 +211,8 @@ body.nopanel #watch{display:none}
 #edlg.open{display:block}
 #ebox{background:var(--bg);width:100%;height:100%;display:flex;flex-direction:column;padding:0 16px 10px;box-sizing:border-box}
 #ebox header{display:flex;justify-content:space-between;align-items:center;padding:14px 0;font-size:18px;font-weight:600;color:var(--mute)}
+#ebox .eh1{display:flex;align-items:center;gap:12px}
+#ebox #epx{appearance:none;-webkit-appearance:none;background:var(--panel) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23787b86' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat right 9px center;border:1px solid var(--line);border-radius:6px;padding:5px 26px 5px 10px;color:var(--text);font-size:12px;font-weight:600;height:28px;cursor:pointer}
 #ebox .eh2{display:flex;gap:6px}
 #ebox .eh2 button{padding:5px 10px;background:var(--panel);font-size:12px;font-weight:500}
 #etop{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px}
@@ -230,6 +232,9 @@ body.nopanel #watch{display:none}
 #etbl td.top1{outline:1.5px solid #ffb74d;outline-offset:-1.5px;border-radius:4px}
 #etbl tr.now td{background:#1b1f27}#etbl tr.now td.hi{background:#ff980033}#etbl tr.now td.lo{background:#2962ff33}
 #etbl .up{color:#ffb74d}#etbl .dn{color:#6ea0ff}#etbl .fl{color:var(--mute)}
+#etbl td .px{display:block;font-size:11px}#etbl .px.u{color:var(--up)}#etbl .px.d{color:var(--down)}#etbl .px.f{color:var(--mute)}
+#etbl td.pu{box-shadow:inset 0 0 0 100px #26a69a1f}#etbl td.pd{box-shadow:inset 0 0 0 100px #ef53501f}
+#etop .c .px{font-size:12px;margin-top:2px}#etop .c .px.u{color:var(--up)}#etop .c .px.d{color:var(--down)}#etop .c .px.f{color:var(--mute)}
 #etbl .dt small{display:block;font-weight:400;font-size:10.5px;color:var(--mute)}
 #th{display:flex;align-items:center;gap:6px;border-bottom:1px solid var(--line);padding-right:8px}
 #th h3{margin:0;padding:12px;font-size:13px;font-weight:600;flex:1}
@@ -356,7 +361,7 @@ body.nopanel #watch{display:none}
   <div id="railbot"><button class="slot" disabled tabindex="-1" aria-hidden="true"></button><button class="slot" disabled tabindex="-1" aria-hidden="true"></button><button class="slot" disabled tabindex="-1" aria-hidden="true"></button><button class="slot" disabled tabindex="-1" aria-hidden="true"></button></div>
 </div>
 <div id="edlg"><div id="ebox">
-  <header><span>Sector ETF turnover</span><span class="eh2"><button id="esave" title="Save everything as an Excel file">Save Excel</button><button id="eref" title="Fetch the latest day" aria-label="Refresh">↻</button><button id="eclose" aria-label="Close">✕</button></span></header>
+  <header><span class="eh1">Sector ETF turnover<select id="epx" title="Show each ETF's daily price change"><option value="off">Price change: off</option><option value="pct">Price change: daily %</option><option value="tint">Price change: daily % and colour</option></select></span><span class="eh2"><button id="esave" title="Save everything as an Excel file">Save Excel</button><button id="eref" title="Fetch the latest day" aria-label="Refresh">↻</button><button id="eclose" aria-label="Close">✕</button></span></header>
   <div id="etop"></div>
   <div id="estat2">Loading…</div>
   <div id="escroll"><table id="etbl"></table></div>
@@ -1751,29 +1756,34 @@ load();
   function build(j){
     const T = {}, dset = new Set();
     j.etfs.forEach(sy => { T[sy] = {}; (j.data[sy] || []).forEach(r => { T[sy][r.d] = r.t; dset.add(r.d); }); });
-    const asc = [...dset].sort(), R = {};
+    const asc = [...dset].sort(), R = {}, P = {};
+    j.etfs.forEach(sy => { const cl = {}, ch = {}; (j.data[sy] || []).forEach(r => { cl[r.d] = r.c; ch[r.d] = r.chg; }); P[sy] = {};
+      asc.forEach((d, i) => { let pv = null; for(let k = i - 1; k >= 0 && k >= i - 5; k--){ if(cl[asc[k]] > 0){ pv = cl[asc[k]]; break; } }
+        if(cl[d] > 0 && pv) P[sy][d] = (cl[d] / pv - 1) * 100; else if(typeof ch[d] === "number" && isFinite(ch[d])) P[sy][d] = ch[d]; }); });
     j.etfs.forEach(sy => { R[sy] = {}; asc.forEach((d, i) => {
       let sum = 0, n = 0; for(let k = Math.max(0, i - 20); k < i; k++){ const v = T[sy][asc[k]]; if(v > 0){ sum += v; n++; } }
       const v = T[sy][d]; R[sy][d] = n >= 15 && v > 0 ? v / (sum / n) : null; }); });
-    return {etfs:j.etfs, dates:asc.reverse(), T, R, errors:j.errors || [], saved:j.saved};
+    return {etfs:j.etfs, dates:asc.reverse(), T, R, P, errors:j.errors || [], saved:j.saved};
   }
   const parts = d => { const x = new Date(d + "T00:00:00Z"); return {md:`${WD[x.getUTCDay()]} ${x.getUTCDate()} ${MON[x.getUTCMonth()]}`, y:x.getUTCFullYear()}; };
   function render(){
     if(!M) return;
-    const {etfs, dates, T, R} = M, today = new Date().toISOString().slice(0, 10);
+    const {etfs, dates, T, R, P} = M, today = new Date().toISOString().slice(0, 10), pm = $("epx").value;
+    const pxo = c => c == null ? "" : `<span class="px ${c > 0.05 ? "u" : c < -0.05 ? "d" : "f"}">${c > 0.05 ? "▲ " : c < -0.05 ? "▼ " : "– "}${c > 0 ? "+" : ""}${c.toFixed(1)}%</span>`;
     let h = `<thead><tr><th></th>${etfs.map((e, j) => `<th${j === NSEC ? ' class="g"' : ""}>${e}<small>${NAMES[e] || ""}</small></th>`).join("")}</tr></thead><tbody>`;
     dates.forEach((d, i) => {
       const rs = etfs.map(e => R[e][d]), sec = rs.slice(0, NSEC).map(v => v == null ? -1 : v), best = Math.max(...sec), bi = best > 1.1 ? sec.indexOf(best) : -1, p = parts(d);
       h += `<tr${i === 0 ? ' class="now"' : ""}><td class="dt">${p.md}<small>${p.y}${d === today ? " · live" : ""}</small></td>` + etfs.map((e, j) => {
         const v = T[e][d], r = rs[j]; if(!(v > 0)) return `<td${j === NSEC ? ' class="g"' : ""}>–</td>`;
-        const pc = r == null ? null : Math.round((r - 1) * 100), cls = [r != null && r >= 1.15 ? "hi" : r != null && r <= 0.85 ? "lo" : "", j === bi ? "top1" : "", j === NSEC ? "g" : ""].join(" ").trim();
-        return `<td${cls ? ` class="${cls}"` : ""}><span class="n">${gb(v / 1e9)}</span><span class="p ${pc == null ? "fl" : pc > 2 ? "up" : pc < -2 ? "dn" : "fl"}">${pc == null ? "" : (pc > 0 ? "+" : "") + pc + "%"}</span></td>`; }).join("") + "</tr>";
+        const pc = r == null ? null : Math.round((r - 1) * 100), pr = P[e][d] == null ? null : P[e][d], cls = [pm === "tint" && pr != null ? (pr > 0.05 ? "pu" : pr < -0.05 ? "pd" : "") : "", r != null && r >= 1.15 ? "hi" : r != null && r <= 0.85 ? "lo" : "", j === bi ? "top1" : "", j === NSEC ? "g" : ""].join(" ").trim();
+        return `<td${cls ? ` class="${cls}"` : ""}><span class="n">${gb(v / 1e9)}</span><span class="p ${pc == null ? "fl" : pc > 2 ? "up" : pc < -2 ? "dn" : "fl"}">${pc == null ? "" : (pc > 0 ? "+" : "") + pc + "%"}</span>${pm === "off" ? "" : pxo(pr)}</td>`; }).join("") + "</tr>";
     });
     $("etbl").innerHTML = h + "</tbody>";
+    const pxo2 = c => c == null ? "" : `<div class="px ${c > 0.05 ? "u" : c < -0.05 ? "d" : "f"}">price ${c > 0.05 ? "▲ " : c < -0.05 ? "▼ " : "– "}${c > 0 ? "+" : ""}${c.toFixed(1)}%</div>`;
     const d0 = dates[0], rk = etfs.slice(0, NSEC).map(e => ({e, r:R[e][d0], v:T[e][d0]})).filter(x => x.r != null).sort((a, b) => b.r - a.r);
-    $("etop").innerHTML = rk.length ? rk.slice(0, 3).map((x, i) => `<div class="c hot"><div class="l">${i === 0 ? "Biggest turnover gain" : i === 1 ? "2nd" : "3rd"} · ${parts(d0).md}</div><div class="v">${x.e} ${(x.r - 1) >= 0 ? "+" : ""}${Math.round((x.r - 1) * 100)}%</div><div class="s">${NAMES[x.e]} · $${gb(x.v / 1e9)}B vs 20-day avg</div></div>`).join("")
-      + (() => { const l = rk[rk.length - 1]; return `<div class="c cold"><div class="l">Biggest drop</div><div class="v">${l.e} ${Math.round((l.r - 1) * 100)}%</div><div class="s">${NAMES[l.e]} · $${gb(l.v / 1e9)}B vs 20-day avg</div></div>`; })() : "";
-    $("estat2").textContent = `${dates.length} trading days · turnover in $ billions, and % vs each ETF's own 20-day average · latest ${d0}` + (M.errors.length ? " · issues: " + M.errors.join("; ") : "");
+    $("etop").innerHTML = rk.length ? rk.slice(0, 3).map((x, i) => `<div class="c hot"><div class="l">${i === 0 ? "Biggest turnover gain" : i === 1 ? "2nd" : "3rd"} · ${parts(d0).md}</div><div class="v">${x.e} ${(x.r - 1) >= 0 ? "+" : ""}${Math.round((x.r - 1) * 100)}%</div><div class="s">${NAMES[x.e]} · $${gb(x.v / 1e9)}B vs 20-day avg</div>${pm === "off" ? "" : pxo2(P[x.e][d0])}</div>`).join("")
+      + (() => { const l = rk[rk.length - 1]; return `<div class="c cold"><div class="l">Biggest drop</div><div class="v">${l.e} ${Math.round((l.r - 1) * 100)}%</div><div class="s">${NAMES[l.e]} · $${gb(l.v / 1e9)}B vs 20-day avg</div>${pm === "off" ? "" : pxo2(P[l.e][d0])}</div>`; })() : "";
+    $("estat2").textContent = `${dates.length} trading days · turnover in $ billions, and % vs each ETF's own 20-day average${pm === "off" ? "" : " · small coloured line = that day\'s price change"} · latest ${d0}` + (M.errors.length ? " · issues: " + M.errors.join("; ") : "");
   }
   async function load(force){
     $("estat2").textContent = M ? "Updating…" : "Loading from Moomoo (the first run downloads a year for 14 ETFs, about 10 seconds)…";
@@ -1791,22 +1801,26 @@ load();
   $("eclose").onclick = close;
   $("tools").addEventListener("click", () => window.etfClose(), true);
   document.addEventListener("keydown", e => { if(e.key === "Escape") window.etfClose(); });
+  $("epx").value = ["off","pct","tint"].includes(store.get("td_etfpx")) ? store.get("td_etfpx") : "pct";
+  $("epx").onchange = () => { store.set("td_etfpx", $("epx").value); render(); };
   $("eref").onclick = () => load(true);
   function loadXlsx(){ return window.XLSX ? Promise.resolve() : new Promise((res, rej) => { const sc = document.createElement("script"); sc.src = "https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"; sc.onload = res; sc.onerror = () => rej(new Error("could not load the Excel library")); document.head.appendChild(sc); }); }
   $("esave").onclick = async () => {
     if(!M){ $("estat2").textContent = "Nothing to save yet."; return; }
     try{
       await loadXlsx();
-      const {etfs, dates, T, R} = M, hdr = ["Date", ...etfs], names = ["", ...etfs.map(e => NAMES[e] || "")];
+      const {etfs, dates, T, R, P} = M, hdr = ["Date", ...etfs], names = ["", ...etfs.map(e => NAMES[e] || "")];
       const d2 = x => new Date(x + "T00:00:00Z");
       const a1 = [hdr, names, ...dates.map(d => [d2(d), ...etfs.map(e => T[e][d] > 0 ? Math.round(T[e][d] / 1e6) / 1e3 : null)])];
       const a2 = [hdr, names, ...dates.map(d => [d2(d), ...etfs.map(e => R[e][d] == null ? null : Math.round((R[e][d] - 1) * 10000) / 10000)])];
-      const a3 = [["Sector ETF turnover"], ["Source", "Moomoo OpenD daily candles (unadjusted)"], ["Saved", new Date().toISOString()], ["Sheet 1", "Daily turnover in USD billions"], ["Sheet 2", "Turnover change vs that ETF's own average of the previous 20 trading days (e.g. 0.25 = 25% above)"], ["Latest day may be a partial session if saved while the market is open"]];
+      const a4 = [hdr, names, ...dates.map(d => [d2(d), ...etfs.map(e => P[e][d] == null ? null : Math.round(P[e][d] * 100) / 10000)])];
+      const a3 = [["Sector ETF turnover"], ["Source", "Moomoo OpenD daily candles (unadjusted)"], ["Saved", new Date().toISOString()], ["Sheet 1", "Daily turnover in USD billions"], ["Sheet 2", "Turnover change vs that ETF's own average of the previous 20 trading days (e.g. 0.25 = 25% above)"], ["Sheet 3", "Daily price change (close vs previous close)"], ["Latest day may be a partial session if saved while the market is open"]];
       const wb = XLSX.utils.book_new();
       const mk = (aoa, fmt) => { const ws = XLSX.utils.aoa_to_sheet(aoa, {cellDates:true}); ws["!cols"] = [{wch:12}, ...etfs.map(() => ({wch:11}))]; ws["!freeze"] = {xSplit:1, ySplit:2};
         Object.keys(ws).forEach(k => { if(k[0] === "!") return; const c = XLSX.utils.decode_cell(k); if(c.r >= 2){ if(c.c === 0) ws[k].z = "yyyy-mm-dd"; else if(ws[k].t === "n") ws[k].z = fmt; } }); return ws; };
       XLSX.utils.book_append_sheet(wb, mk(a1, "0.000"), "Turnover USD bn");
       XLSX.utils.book_append_sheet(wb, mk(a2, "0.0%"), "vs 20-day avg");
+      XLSX.utils.book_append_sheet(wb, mk(a4, "0.00%"), "Price change");
       const wi = XLSX.utils.aoa_to_sheet(a3); wi["!cols"] = [{wch:14}, {wch:90}]; XLSX.utils.book_append_sheet(wb, wi, "Info");
       XLSX.writeFile(wb, `sector-etf-turnover-${new Date().toISOString().slice(0, 10)}.xlsx`);
       $("estat2").textContent = "Saved " + dates.length + " days to your Downloads folder as an Excel file.";
