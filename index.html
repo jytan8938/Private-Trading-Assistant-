@@ -281,6 +281,9 @@ body.nopanel #watch{display:none}
 #cyrefresh{background:none;border:0;color:var(--mute);cursor:pointer;font-size:15px}#cystat{padding:0 12px 8px;color:var(--mute);font-size:11px;line-height:1.4}#cybody{overflow:auto;padding:0 12px 12px}
 .cyph{border:1px solid #2a2f3a;border-radius:8px;padding:10px 12px;margin-bottom:10px;background:#161a22}.cyph b{font-size:17px}.cyph .zh{color:var(--mute);margin-left:6px;font-size:12px}
 .cyph.hike b{color:#ef5350}.cyph.peak b{color:#ffa726}.cyph.cut b{color:#26a69a}.cyph.low b{color:#42a5f5}.cyph p{margin:6px 0 0;font-size:11.5px;line-height:1.45;color:#c9ced8}
+.cyr{margin-top:8px;font-size:11.5px;line-height:1.45;color:#c9ced8}.cyr .cyl{font-size:10.5px;color:var(--mute);margin-bottom:1px}.cyr .cyz{color:var(--mute);margin-top:2px}
+.cyrules{margin-bottom:10px;border:1px solid #2a2f3a;border-radius:8px;padding:8px 12px;background:#161a22}.cyrules summary{cursor:pointer;font-size:11.5px;color:var(--mute)}
+#cylg{font-size:11px;height:24px;background:var(--panel);border:1px solid var(--line);border-radius:6px;color:var(--text);padding:0 4px}
 .cyrow{display:flex;justify-content:space-between;padding:5px 0;border-bottom:1px solid #1d222c;font-size:12px}.cyrow span:first-child{color:var(--mute)}.cyrow .up{color:#ef5350}.cyrow .dn{color:#26a69a}
 .cyh2{margin:12px 0 4px;font-size:11px;color:var(--mute);text-transform:uppercase;letter-spacing:.04em}.cynote{margin-top:10px;font-size:10.5px;color:var(--mute);line-height:1.4}
 </style>
@@ -341,7 +344,7 @@ body.nopanel #watch{display:none}
     <div id="elist"></div>
   </div>
   <div id="pcyc" class="rp" hidden>
-    <div id="cyh"><h3>Economic cycle <span class="cyzh">经济周期</span></h3><button id="cyrefresh" title="Refresh" aria-label="Refresh">↻</button></div>
+    <div id="cyh"><h3>Economic cycle <span class="cyzh">经济周期</span></h3><select id="cylg" title="Language"><option value="b">EN + 中文</option><option value="e">English</option><option value="z">中文</option></select><button id="cyrefresh" title="Refresh" aria-label="Refresh">↻</button></div>
     <div id="cystat">Press ↻ to load Fed rate decisions and CPI from Moomoo.</div>
     <div id="cybody"></div>
   </div>
@@ -1658,12 +1661,12 @@ load();
   const rateOf = v => { const n = (String(v == null ? "" : v).replace(/,/g, "").match(/\d*\.?\d+/g) || []).map(Number); return n.length ? Math.max.apply(null, n) : null; };   /* "3.50-3.75%" -> 3.75 */
   const pctOf = v => { const n = nums(v); return n.length ? n[0] : null; };
   const DAY = 864e5;
-  const PH = {
-    hike:{en:"Hiking", zh:"加息期", act:"Build the mid-term position in tranches, don't chase. / 分批建立中期仓位，不追高。"},
-    peak:{en:"Peak hold", zh:"高位持平", act:"Finish building, keep a cash buffer, wait for the first cut. / 完成建仓，留现金缓冲，等待首次降息。"},
-    cut:{en:"Cutting", zh:"降息期", act:"Sell the mid-term position in tranches and move the money into short-term trading. / 分批卖出中期仓位，资金转入短线交易。"},
-    low:{en:"Low hold", zh:"低位持平", act:"Keep the mid-term position small, short-term trading leads, watch whether inflation turns up. / 中期仓位保持低位，以短线交易为主，观察通胀是否回升。"}
-  };
+  const LAB = [["Signal", "信号"], ["Investment", "投资动作"], ["Money and FX", "外汇和现金"], ["Note", "备注"]];
+  const PH = {"hike": {"en": "Hiking", "zh": "加息期", "rows": [["The Fed is raising rates and inflation is above target.", "美联储在加息，通胀高于目标。"], ["Buy S-REITs in tranches. Build a USD money-market fund position (a fund not domiciled in the US).", "分批买入 S-REIT；建立美元货币基金仓位（非美国注册）。"], ["Convert MYR to USD in tranches (for the money-market fund). Convert MYR to SGD in tranches, only the amount you invest that month (for S-REITs).", "分批把 MYR 换成美元（买货币基金）；分批把 MYR 换成新币，只换当月要投入的金额（买 S-REIT）。"], ["Build in tranches. Do not chase the price.", "分批建仓，不追高。"]]}, "peak": {"en": "Peak hold", "zh": "高位持平", "rows": [["The Fed has paused hikes. Core inflation has fallen for 3 or more months in a row. The 2-year yield has topped and turned down.", "美联储暂停加息；核心通胀连续 3 个月以上回落；2 年期收益率见顶回落。"], ["Finish buying S-REITs. Do not sell yet.", "完成买入 S-REIT，暂不卖出。"], ["Convert part of the USD (at a high level) into SGD, as a USD hedge. Keep holding SGD. Put idle SGD in an SGD money-market fund.", "把部分高位美元换成新币（美元对冲）；继续持有新币；闲置新币放入新币货币基金。"], ["Keep a cash buffer and wait for the first cut.", "留现金缓冲，等待首次降息。"]]}, "cut": {"en": "Cutting", "zh": "降息期", "rows": [["The Fed has started cutting rates.", "美联储开始降息。"], ["Sell REITs in tranches once the fair-value rules are met. Do not add new mid-term foreign-currency positions.", "达到合理价值规则后分批卖出 REIT；不新增中期外币仓位。"], ["REIT sale proceeds plus the SGD money-market fund: convert in tranches, 50% back to MYR and 50% to USD. The MYR repays mortgage principal. The USD goes to your trading account. The rest of the USD money-market fund moves straight to the trading account.", "卖 REIT 所得加上新币货币基金，分批换汇，50% 换回 MYR、50% 换成美元；MYR 还房贷本金，美元进交易账户；剩余美元货币基金直接转入交易账户。"], ["The money moves into short-term trading.", "资金转向短线交易。"]]}, "low": {"en": "Low hold", "zh": "低位持平", "rows": [["Rates are low and stable.", "利率低位且稳定。"], ["Keep the mid-term position small. Short-term trading leads.", "中期仓位保持低位，以短线交易为主。"], ["Each year, convert 20% of net trading profit to MYR and repay mortgage principal (or 5% each quarter). Skip a year with a loss.", "每年把 20% 的交易净盈利换回 MYR 还房贷本金（或每季度 5%）；亏损年份跳过。"], ["Watch whether inflation turns up. That is the signal for the next hiking round.", "观察通胀是否回升，那是下一轮加息的信号。"]]}};
+  const RULES = [["Fair value to sell a REIT", "卖出 REIT 的合理价值", "Price/NAV is back to about 1.0 to 1.1. Or the yield spread over the Singapore 10-year bond is back to its historical average. Or sell 1/3 at each total return of +15%, +25% and +35%.", "股价/净资产回到约 1.0–1.1 倍；相对新加坡 10 年期国债的收益率差回到历史均值；或总回报到 +15%、+25%、+35% 时各卖 1/3。"], ["A \"high\" USD", "\"高位\"美元", "USD/SGD is in the top third of the past 12 months. Convert in 2 to 3 batches.", "美元兑新币处在过去 12 个月区间的上三分之一，分 2–3 批换。"], ["Prepaying the mortgage", "提前还房贷", "Set aside 6 months of expenses as an emergency fund first. Check whether the loan is flexi or a term loan.", "先预留 6 个月开支作为紧急备用金，并确认贷款是 flexi 还是 term loan。"], ["Which central bank", "看哪家央行", "The Fed decides the phase. Bank Negara's OPR affects the mortgage.", "美联储决定所处阶段；国家银行的 OPR 影响房贷。"], ["Currency conversion", "换汇", "Use a low-cost channel (broker conversion or a multi-currency account), not the bank counter rate.", "用低成本渠道（券商换汇或多币种账户），不要用银行柜台汇率。"]];
+  const CYLG = () => { const v = store.get("td_cylg"); return v === "e" || v === "z" ? v : "b"; };
+  const bi = (e, z, m) => m === "e" ? `<div>${e}</div>` : m === "z" ? `<div>${z}</div>` : `<div>${e}</div><div class="cyz">${z}</div>`;
+  const lbl = (e, z, m) => m === "e" ? e : m === "z" ? z : `${e} · ${z}`;
   /* decisions: [{ts, rate, prev}] -> {phase, ds}; window of 6 months, rate moves smaller than 0.01 count as no change */
   function classify(dec, now){
     const ds = dec.filter(d => d.ts <= now && d.rate != null).sort((a, b) => a.ts - b.ts);
@@ -1692,7 +1695,9 @@ load();
     const r = classify(dec, now), ph = r.phase ? PH[r.phase] : null;
     const last = r.ds[r.ds.length - 1], hv = head[head.length - 1], tr = trend(head.map(x => x.v));
     let h = "";
-    if(ph) h += `<div class="cyph ${r.phase}"><b>${ph.en}</b><span class="zh">${ph.zh}</span><p>${ph.act}</p></div>`;
+    const lm = CYLG();
+    if(ph) h += `<div class="cyph ${r.phase}"><b>${ph.en}</b><span class="zh">${ph.zh}</span>` + ph.rows.map((x, i) => `<div class="cyr"><div class="cyl">${lbl(LAB[i][0], LAB[i][1], lm)}</div>${bi(x[0], x[1], lm)}</div>`).join("") + `</div>`
+      + `<details class="cyrules"><summary>Rules for every phase / 各周期通用规则</summary>` + RULES.map(x => `<div class="cyr"><div class="cyl">${lbl(x[0], x[1], lm)}</div>${bi(x[2], x[3], lm)}</div>`).join("") + `</details>`;
     else h += `<div class="cyph"><b>Unknown</b><span class="zh">无法判断</span><p>No rate change found in the loaded window (about 14 months). The bridge may not return older decisions. / 已加载的时间范围内没有找到利率变动。</p></div>`;
     h += `<div class="cyh2">Now</div>`;
     if(last) h += `<div class="cyrow"><span>Fed rate (upper)</span><span><b>${last.rate.toFixed(2)}%</b> ${last.delta ? `<span class="${last.delta > 0 ? "up" : "dn"}">${sgn(last.delta)}</span>` : "no change"} · ${fmtD(last.ts)}</span></div>`;
@@ -1722,6 +1727,8 @@ load();
   }
   window.cycLoad = load;
   $("cyrefresh").onclick = () => load(true);
+  $("cylg").value = CYLG();
+  $("cylg").onchange = () => { store.set("td_cylg", $("cylg").value); render(); };
 })();
 /* ---- Screener: keep the last result after a page refresh (until you press Run again) ---- */
 (function(){
