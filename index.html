@@ -456,6 +456,101 @@ klinecharts.registerOverlay({
   }
 });
 
+/* ---- Own drawing tools: shapes and measurers (names start with "td") ---- */
+(function(){
+  const num = v => isFinite(v), DEF = "#2962ff";
+  const colOf = (o, d) => (o.extendData && o.extendData.color) || d || DEF;
+  const rgb = (c, a) => /^#[0-9a-f]{6}/i.test(c) ? rgba(c.slice(0, 7), a) : c;
+  const LN = (co, color, size, dashed) => ({type:"line", attrs:{coordinates:co}, styles:Object.assign({color, size:size || 1}, dashed ? {style:"dashed", dashedValue:[5, 4]} : {style:"solid"})});
+  const RC = (x, y, w, h, fill, border) => ({type:"rect", attrs:{x, y, width:w, height:h}, styles:{style:border ? "stroke_fill" : "fill", color:fill, borderColor:border || "transparent", borderSize:border ? 1 : 0}});
+  const TX = (x, y, text, color, size) => ({type:"text", attrs:{x, y, text, align:"center", baseline:"middle"}, styles:{color, size:size || 12, backgroundColor:"transparent", borderSize:0, paddingLeft:0, paddingRight:0, paddingTop:0, paddingBottom:0}});
+  const arrow = (f, x1, y1, x2, y2, color) => {
+    f.push(LN([{x:x1, y:y1}, {x:x2, y:y2}], color, 1.5));
+    const L = Math.hypot(x2 - x1, y2 - y1); if(L < 6) return;
+    const a = Math.atan2(y2 - y1, x2 - x1), h = 7, w = 0.45;
+    f.push(LN([{x:x2 - h * Math.cos(a - w), y:y2 - h * Math.sin(a - w)}, {x:x2, y:y2}, {x:x2 - h * Math.cos(a + w), y:y2 - h * Math.sin(a + w)}], color, 1.5));
+  };
+  const label = (f, cx, cy, lines, bg, bnd) => {
+    const w = Math.max(...lines.map(s => s.length)) * 6.7 + 20, h = lines.length * 16 + 10;
+    cx = Math.max(w / 2 + 2, Math.min(bnd.width - w / 2 - 2, cx)); cy = Math.max(h / 2 + 2, Math.min(bnd.height - h / 2 - 2, cy));
+    f.push(RC(cx - w / 2, cy - h / 2, w, h, bg));
+    lines.forEach((s, i) => f.push(TX(cx, cy - h / 2 + 13 + i * 16, s, "#ffffff")));
+  };
+  const idxAt = (p, c) => { if(num(p.dataIndex)) return p.dataIndex; try{ const r = chart.convertFromPixel([c], {paneId:"candle_pane"}); const d = Array.isArray(r) ? r[0] : r; return d && num(d.dataIndex) ? d.dataIndex : 0; }catch(e){ return 0; } };
+  const tsAt = i => { const L = chart.getDataList(), n = L.length; if(!n) return null; i = Math.round(i); if(i >= 0 && i < n) return L[i].timestamp;
+    const per = n > 1 ? L[n - 1].timestamp - L[n - 2].timestamp : 864e5; return i < 0 ? L[0].timestamp + i * per : L[n - 1].timestamp + (i - n + 1) * per; };
+  function stats(o, c){
+    const p = o.points, i0 = Math.round(idxAt(p[0], c[0])), i1 = Math.round(idxAt(p[1], c[1])), lo = Math.min(i0, i1), hi = Math.max(i0, i1);
+    const L = chart.getDataList(); let vol = 0; for(let k = Math.max(0, lo); k <= Math.min(L.length - 1, hi); k++) vol += +L[k].volume || 0;
+    const t0 = tsAt(lo), t1 = tsAt(hi), days = t0 != null ? Math.round((t1 - t0) / 864e5) : hi - lo;
+    const dv = p[1].value - p[0].value, ad = Math.abs(dv), pc = p[0].value ? ad / Math.abs(p[0].value) * 100 : 0, sg = dv >= 0 ? "+" : "−";
+    const dec = ad >= 1 ? 2 : 3;
+    return {up:dv >= 0, price:`${sg}${ad.toFixed(dec)} (${sg}${pc.toFixed(2)}%) ${sg}${Math.round(ad / 0.01).toLocaleString("en-US")}`, bars:`${hi - lo} bars, ${days}d`, vol:"Vol " + big(vol).replace(/([KMB])$/, " $1")};
+  }
+  const base = {needDefaultPointFigure:true, needDefaultXAxisFigure:true, needDefaultYAxisFigure:true};
+  const reg = (name, totalStep, make) => klinecharts.registerOverlay(Object.assign({name, totalStep}, base, {createPointFigures:a => { try{ return make(a) || []; }catch(e){ return []; } }}));
+
+  reg("tdRect", 3, ({overlay, coordinates:c}) => {
+    if(c.length < 2) return []; const col = colOf(overlay);
+    return [RC(Math.min(c[0].x, c[1].x), Math.min(c[0].y, c[1].y), Math.abs(c[1].x - c[0].x), Math.abs(c[1].y - c[0].y), rgb(col, 0.15), col)];
+  });
+  reg("tdCircle", 3, ({overlay, coordinates:c}) => {
+    if(c.length < 2) return []; const col = colOf(overlay);
+    return [{type:"circle", attrs:{x:c[0].x, y:c[0].y, r:Math.hypot(c[1].x - c[0].x, c[1].y - c[0].y)}, styles:{style:"stroke_fill", color:rgb(col, 0.15), borderColor:col, borderSize:1}}];
+  });
+  const wave = (name, letters, extra) => reg(name, letters.length + 1, ({overlay, coordinates:c}) => {
+    const col = colOf(overlay), f = []; if(c.length < 2) return f;
+    f.push(LN(c.slice(), col, 1.5));
+    if(extra) extra(f, c, overlay, col);
+    c.forEach((p, i) => { const nb = [c[i - 1], c[i + 1]].filter(Boolean), top = nb.every(q => p.y <= q.y); f.push(TX(p.x, p.y + (top ? -13 : 13), letters[i], col, 13)); });
+    return f;
+  });
+  wave("tdAbcd", ["A", "B", "C", "D"], (f, c, o, col) => {
+    const v = o.points.map(p => p.value), r = (a, b) => isFinite(a) && b ? Math.abs(a) / Math.abs(b) : null;
+    if(c.length > 2){ f.push(LN([c[0], c[2]], col, 1, true)); const k = r(v[2] - v[1], v[1] - v[0]); if(k != null) f.push(TX((c[0].x + c[2].x) / 2, (c[0].y + c[2].y) / 2, k.toFixed(3), col, 11)); }
+    if(c.length > 3){ f.push(LN([c[1], c[3]], col, 1, true)); const k = r(v[3] - v[2], v[1] - v[0]); if(k != null) f.push(TX((c[1].x + c[3].x) / 2, (c[1].y + c[3].y) / 2, k.toFixed(3), col, 11)); }
+  });
+  wave("tdThreeWaves", ["(0)", "(1)", "(2)", "(3)"]);
+  reg("tdGannBox", 3, ({overlay, coordinates:c}) => {
+    if(c.length < 2) return []; const col = colOf(overlay), f = [];
+    const xl = Math.min(c[0].x, c[1].x), xr = Math.max(c[0].x, c[1].x), yt = Math.min(c[0].y, c[1].y), yb = Math.max(c[0].y, c[1].y), w = xr - xl, h = yb - yt;
+    f.push(RC(xl, yt, w, h, rgb(col, 0.08), col));
+    [0.25, 0.5, 0.75].forEach(k => { f.push(LN([{x:xl + w * k, y:yt}, {x:xl + w * k, y:yb}], rgb(col, 0.55), 1, true), LN([{x:xl, y:yt + h * k}, {x:xr, y:yt + h * k}], rgb(col, 0.55), 1, true)); });
+    f.push(LN([{x:xl, y:yb}, {x:xr, y:yt}], col, 1.5), LN([{x:xl, y:yt}, {x:xr, y:yb}], rgb(col, 0.8), 1));
+    f.push(LN([{x:xl, y:yb}, {x:xl + w / 2, y:yt}], rgb(col, 0.8), 1), LN([{x:xl, y:yb}, {x:xr, y:yt + h / 2}], rgb(col, 0.8), 1));
+    return f;
+  });
+
+  /* measurers */
+  const tone = (o, up) => { const c = o.extendData && o.extendData.color; return c ? {line:c, fill:rgb(c, 0.15), tag:rgb(c, 0.9)} : up ? {line:"#2962ff", fill:"rgba(41,98,255,0.15)", tag:"rgba(41,98,255,0.92)"} : {line:"#ef5350", fill:"rgba(239,83,80,0.15)", tag:"rgba(239,83,80,0.92)"}; };
+  reg("tdPriceRange", 3, ({overlay, coordinates:c, bounding}) => {
+    if(c.length < 2) return []; const s = stats(overlay, c), t = tone(overlay, s.up), f = [];
+    const xl = Math.min(c[0].x, c[1].x), xr = Math.max(c[0].x, c[1].x), mx = (c[0].x + c[1].x) / 2, yt = Math.min(c[0].y, c[1].y), yb = Math.max(c[0].y, c[1].y);
+    f.push(RC(xl, yt, Math.max(1, xr - xl), yb - yt, t.fill));
+    f.push(LN([{x:xl, y:c[0].y}, {x:xr, y:c[0].y}], t.line, 1, true), LN([{x:xl, y:c[1].y}, {x:xr, y:c[1].y}], t.line, 1, true));
+    arrow(f, mx, c[0].y, mx, c[1].y, t.line);
+    label(f, mx, s.up ? yt - 22 : yb + 22, [s.price], t.tag, bounding);
+    return f;
+  });
+  reg("tdDateRange", 3, ({overlay, coordinates:c, bounding}) => {
+    if(c.length < 2) return []; const s = stats(overlay, c), t = tone(overlay, s.up), f = [];
+    const xl = Math.min(c[0].x, c[1].x), xr = Math.max(c[0].x, c[1].x), my = (c[0].y + c[1].y) / 2;
+    f.push(RC(xl, 0, Math.max(1, xr - xl), bounding.height, t.fill));
+    f.push(LN([{x:c[0].x, y:0}, {x:c[0].x, y:bounding.height}], t.line, 1), LN([{x:c[1].x, y:0}, {x:c[1].x, y:bounding.height}], t.line, 1));
+    arrow(f, c[0].x, my, c[1].x, my, t.line);
+    label(f, (xl + xr) / 2, my - 30, [s.bars, s.vol], t.tag, bounding);
+    return f;
+  });
+  reg("tdDatePriceRange", 3, ({overlay, coordinates:c, bounding}) => {
+    if(c.length < 2) return []; const s = stats(overlay, c), t = tone(overlay, s.up), f = [];
+    const xl = Math.min(c[0].x, c[1].x), xr = Math.max(c[0].x, c[1].x), mx = (xl + xr) / 2, yt = Math.min(c[0].y, c[1].y), yb = Math.max(c[0].y, c[1].y), my = (yt + yb) / 2;
+    f.push(RC(xl, yt, Math.max(1, xr - xl), Math.max(1, yb - yt), t.fill, t.line));
+    arrow(f, mx, c[0].y, mx, c[1].y, t.line); arrow(f, c[0].x, my, c[1].x, my, t.line);
+    label(f, mx, s.up ? yt - 36 : yb + 36, [s.price, s.bars, s.vol], t.tag, bounding);
+    return f;
+  });
+})();
+
 const chart = klinecharts.init("chart");
 chart.setStyles({
   grid:{horizontal:{color:"#1e222d"},vertical:{color:"#1e222d"}},
@@ -1101,7 +1196,8 @@ const CATS = [
   ["Lines","╱",[["straightLine","Trend line"],["rayLine","Ray"],["segment","Segment"],["horizontalStraightLine","Horizontal line"],
     ["verticalStraightLine","Vertical line"],["parallelStraightLine","Parallel channel"],["priceChannelLine","Price channel"]]],
   ["Fibonacci","Fib",[["fibExtension","Trend-based Fib extension"],["fibonacciLine","Fib retracement"]]],
-  ["Shapes and patterns","▭",[["rect","Rectangle"],["_measure","Measure box"],["circle","Circle"],["abcd","ABCD pattern"],["threeWaves","Three waves"],["gannBox","Gann box"]]],
+  ["Shapes and patterns","▭",[["tdRect","Rectangle"],["_measure","Measure box"],["tdCircle","Circle"],["tdAbcd","ABCD pattern"],["tdThreeWaves","Three waves"],["tdGannBox","Gann box"]]],
+  ["Measurers","↕",[["tdPriceRange","Price range"],["tdDateRange","Date range"],["tdDatePriceRange","Date and price range"]]],
   ["Text","T",[["simpleAnnotation","Annotation"]]]
 ];
 $("tools").innerHTML = CATS.map(([n,ic],i)=>`<button class="cat" data-c="${i}" title="${n}" aria-label="${n}">${ic}</button>`).join("")
