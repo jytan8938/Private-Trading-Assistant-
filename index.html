@@ -993,7 +993,7 @@ async function load(){
     })));
     exch = (j.meta && j.meta.exchange) || ""; afterData(); showInfo(key);
     status(moomooNote || `${j.meta?.symbol || symbol} · ${interval}`);
-  }catch(e){ chart.applyNewData([]); status("Could not load data for " + symbol + ": " + e.message); }
+  }catch(e){ chart.applyNewData([]); status("Could not load data for " + symbol + ": " + e.message + (moomooNote ? " · " + moomooNote : "")); }
 }
 
 /* ---- UI ---- */
@@ -1021,8 +1021,9 @@ $("key").onchange = () => { store.set("td_key",$("key").value.trim()); QUOTES = 
 const symCell = sym => { let h = 0; for(const c of sym) h = (h * 31 + c.charCodeAt(0)) % 360;
   return `<span class="sc"><i class="lg" style="--h:${h}">${sym[0]}<img loading="lazy" alt="" src="https://financialmodelingprep.com/image-stock/${encodeURIComponent(sym)}.png" onerror="this.remove()"></i><b class="pill">${sym}</b></span>`; };
 let WATCH = [];
-try{ WATCH = JSON.parse(store.get("td_watch")).filter(x => SYM_OK.test(x)); }catch(e){}
-if(!WATCH.length) WATCH = [...DEFAULT_WATCH];
+let WATCH_SAVED = false;   /* the default list is only for a first visit: once saved, an empty list stays empty */
+try{ const raw = store.get("td_watch"); if(raw){ WATCH = JSON.parse(raw).filter(x => SYM_OK.test(x)); WATCH_SAVED = true; } }catch(e){}
+if(!WATCH_SAVED) WATCH = [...DEFAULT_WATCH];
 const saveWatch = () => store.set("td_watch", JSON.stringify(WATCH));
 const cc = v => isFinite(v) ? (v >= 0 ? "up" : "down") : "";
 const pct = v => isFinite(v) ? (v >= 0 ? "+" : "−") + fmt(Math.abs(v)) + "%" : "–";
