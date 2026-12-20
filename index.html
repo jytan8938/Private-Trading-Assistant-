@@ -983,7 +983,7 @@ async function load(){
   }
   if(!key && !PROXY_URL){ chart.applyNewData(demoData()); exch = ""; afterData(); showInfo(""); status("Demo data. Enter a Twelve Data key to load real quotes."); return; }
   try{
-    const qs = `symbol=${encodeURIComponent(symbol)}&interval=${interval}&outputsize=1000&order=asc&adjust=${ADJ}`;
+    const qs = `symbol=${encodeURIComponent(symbol.replace(/^US\.\.?/, ""))}&interval=${interval}&outputsize=1000&order=asc&adjust=${ADJ}`;
     const url = PROXY_URL ? `${PROXY_URL}?${qs}` : `https://api.twelvedata.com/time_series?${qs}&apikey=${encodeURIComponent(key)}`;
     const j = await (await fetch(url)).json();
     if(j.status==="error" || !j.values) throw new Error(j.message || "No data returned");
