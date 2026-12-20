@@ -1594,16 +1594,21 @@ async function runMoomoo(){
   /* Moomoo's screener RSI uses dividend-adjusted prices, so it reads higher than TradingView's for dividend payers; the bridge let a wider band through, now re-check with the exact RSI (Wilder, split-adjusted only, like TradingView) */
   const rsiF = FILTERS.filter(f => f.f === "rsi");
   if(rsiF.length){
-    if(!hasData()) note += " · RSI is Moomoo's own value (dividend-adjusted, can read higher than TradingView's); add a Twelve Data key for the exact RSI";
-    else if(pool.length > 40 && !confirm(`${pool.length} stocks passed. Calculating the exact RSI uses ${pool.length} Twelve Data credits (about ${Math.ceil(pool.length / PER_MIN)} min at ${PER_MIN}/min). Continue? (Cancel keeps Moomoo's RSI.)`)) note += " · RSI is Moomoo's own value (exact RSI skipped)";
+    /* Moomoo's RSI is never lower than TradingView's, so a stock already at or under an "RSI below X" limit on Moomoo's number passes without any check. Only the stocks in the grey band above the limit need the exact RSI. */
+    const surely = q => rsiF.every(f => (f.op === "<" || f.op === "<=") && (f.op === "<" ? nv(q.rsi) < +f.v : nv(q.rsi) <= +f.v));
+    const sure = pool.filter(surely), need = pool.filter(q => !surely(q));
+    if(!need.length) note += sure.length ? ` · RSI ok on Moomoo's value for all ${sure.length} (it reads equal or higher than TradingView's, so no re-check needed)` : "";
+    else if(!hasData()) note += " · RSI is Moomoo's own value (dividend-adjusted, can read higher than TradingView's); add a Twelve Data key for the exact RSI";
+    else if(need.length > 40 && !confirm(`${need.length} stocks have an RSI close to your limit. Calculating the exact RSI uses ${need.length} Twelve Data credits (about ${Math.ceil(need.length / PER_MIN)} min at ${PER_MIN}/min). Continue? (Cancel keeps Moomoo's RSI.)`)) note += " · RSI is Moomoo's own value (exact RSI skipped)";
     else{
-      scrStat(`Calculating the exact RSI for ${pool.length} stocks…`);
-      const t = await tdBatch("time_series", pool.map(q => q.sym), {interval:"1day", outputsize:100}, scrStat);
-      const keep = []; let miss = 0;
-      pool.forEach(q => { const v = t[q.sym] && t[q.sym].values; const r = v ? rsi14(v.map(x => +x.close).reverse()) : NaN;
-        if(!isFinite(r)){ miss++; if(rsiF.every(f => nv(q.rsi) <= (f.op === "<" || f.op === "<=" ? +f.v : 1e9))) keep.push(q); return; }
+      scrStat(`Calculating the exact RSI for ${need.length} stocks near the limit (${sure.length} already clear)…`);
+      const t = await tdBatch("time_series", need.map(q => q.sym), {interval:"1day", outputsize:100}, scrStat);
+      const keep = sure.slice(); let miss = 0;
+      need.forEach(q => { const v = t[q.sym] && t[q.sym].values; const r = v ? rsi14(v.map(x => +x.close).reverse()) : NaN;
+        if(!isFinite(r)){ miss++; return; }
         q.rsi = r; if(rsiF.every(f => f.op === ">" ? r > f.v : f.op === ">=" ? r >= f.v : f.op === "<" ? r < f.v : r <= f.v)) keep.push(q); });
-      pool = keep; note += " · RSI re-checked (Wilder, like TradingView)" + (miss ? `, ${miss} without price data kept by Moomoo's value` : "");
+      pool = pool.filter(q => keep.includes(q));
+      note += ` · RSI re-checked for ${need.length} near the limit (Wilder, like TradingView), ${sure.length} already clear` + (miss ? `, ${miss} without price data dropped` : "");
     }
   }
   scrStat(`${pool.length} match (Moomoo)` + note);
