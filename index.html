@@ -258,6 +258,8 @@ body.nopanel #watch{display:none}
 #ttbl td small{display:block;color:var(--mute);font-size:10.5px}
 #ttbl td.hi{background:#ff980026}#ttbl td.lo{background:#2962ff26}
 #ttbl tr.now{background:#1b1f27}
+#ttbl tr.hov td{background:#2962ff33}#ttbl tr.hov td:first-child{box-shadow:inset 3px 0 0 #2962ff}
+#tsp rect.hov{stroke:#fff;stroke-width:1.2}
 .tvu{color:#ffb74d}.tvd{color:#6ea0ff}.tvf{color:var(--mute)}
 #fdlg{position:fixed;inset:0;z-index:30;background:rgba(0,0,0,.55);display:none;align-items:center;justify-content:center}
 #fdlg.open{display:flex}
@@ -896,7 +898,8 @@ function renderDW(){
 }
 chart.subscribeAction("onCrosshairChange", c => {
   const idx = c && c.dataIndex !== undefined ? c.dataIndex : null;
-  if(idx !== hoverIdx){ hoverIdx = idx; if(!$("pdw").hidden) renderDW(); }
+  if(idx !== hoverIdx){ hoverIdx = idx; if(!$("pdw").hidden) renderDW();
+    if(idx != null && window.tovFocus){ const k = chart.getDataList()[idx]; if(k) window.tovFocus(new Date(k.timestamp).toISOString().slice(0, 10)); } }
 });
 const PANELS = {wl:"pwl", dw:"pdw", scr:"pscr", eco:"peco", cyc:"pcyc", tov:"ptov"};
 $("railtop").onclick = e => {
@@ -1954,6 +1957,24 @@ load();
     asc.forEach((r, i) => { let sum = 0, n = 0; for(let k = Math.max(0, i - 20); k < i; k++){ if(asc[k].ft > 0){ sum += asc[k].ft; n++; } } r.fa = n >= 15 ? sum / n : null; });
     return asc.reverse();
   }
+  let HOVD = "";
+  /* hovering a candle on the chart highlights that day here and scrolls the table to it */
+  function focusRow(scroll){
+    if(!HOVD || !D || !isOpen()) return;
+    const tb = $("ttbl"), old = tb.querySelector("tr.hov"); let tr = tb.querySelector(`tr[data-d="${HOVD}"]`);
+    if(!tr){   /* weekly or monthly candle: use the first trading day on or after its date, within 31 days */
+      const lim = new Date(new Date(HOVD + "T00:00:00Z").getTime() + 31 * 864e5).toISOString().slice(0, 10); let best = null;
+      D.rows.forEach(r => { if(r.d >= HOVD && r.d <= lim && (!best || r.d < best)) best = r.d; });
+      if(best) tr = tb.querySelector(`tr[data-d="${best}"]`);
+    }
+    if(!tr) return;
+    if(old && old !== tr) old.classList.remove("hov");
+    tr.classList.add("hov");
+    $("tsp").querySelectorAll("rect.hov").forEach(e => e.classList.remove("hov"));
+    const bar = $("tsp").querySelector(`rect[data-d="${tr.dataset.d}"]`); if(bar) bar.classList.add("hov");
+    if(scroll){ const sc = $("tscroll"); sc.scrollTop = Math.max(0, tr.offsetTop - sc.clientHeight / 2 + tr.offsetHeight / 2); }
+  }
+  window.tovFocus = d => { if(!D || D.symbol !== symbol) return; HOVD = d; focusRow(true); };
   function render(){
     if(!D) return;
     const R = D.rows, L = R[0], today = new Date().toISOString().slice(0, 10);
@@ -1976,17 +1997,18 @@ load();
       `<div class="c"><div class="l">Highest turnover in</div><div class="v">${cnt >= R.length - 1 ? (R.length > 300 ? (R.length / 252).toFixed(1) + " years" : "1 year") : cnt + " days"}</div><div class="s">since a bigger day</div></div>`;
     let h = "<thead><tr><th>Date</th><th>Turnover</th><th>vs 20D</th><th class=\"f\">Float %</th><th>Price</th></tr></thead><tbody>";
     R.forEach((r, i) => { const p = pd(r.d), c = r.p == null ? "" : r.p >= 0.15 ? "hi" : r.p <= -0.15 ? "lo" : "";
-      h += `<tr${i === 0 ? ' class="now"' : ""}><td>${p.md}<small>${p.y}${r.d === today ? " · live" : ""}</small></td><td>${$m(r.t)}</td><td class="${c} ${r.p == null ? "tvf" : cl(r.p)}">${r.p == null ? "" : pc(r.p)}</td><td class="fcol">${r.ft == null ? "–" : f2(r.ft)}</td><td style="color:${r.pr == null ? "var(--mute)" : r.pr >= 0 ? "#26a69a" : "#ef5350"}">${r.pr == null ? "–" : (r.pr > 0 ? "+" : "") + r.pr.toFixed(1) + "%"}</td></tr>`; });
+      h += `<tr data-d="${r.d}"${i === 0 ? ' class="now"' : ""}><td>${p.md}<small>${p.y}${r.d === today ? " · live" : ""}</small></td><td>${$m(r.t)}</td><td class="${c} ${r.p == null ? "tvf" : cl(r.p)}">${r.p == null ? "" : pc(r.p)}</td><td class="fcol">${r.ft == null ? "–" : f2(r.ft)}</td><td style="color:${r.pr == null ? "var(--mute)" : r.pr >= 0 ? "#26a69a" : "#ef5350"}">${r.pr == null ? "–" : (r.pr > 0 ? "+" : "") + r.pr.toFixed(1) + "%"}</td></tr>`; });
     $("ttbl").innerHTML = h + "</tbody>";
     const useF = MODE === 2 && D.float > 0, key = useF ? "ft" : "t", akey = useF ? "fa" : "avg";
     const N = Math.min(60, R.length), win = R.slice(0, N).reverse(), mx = Math.max(...win.map(r => r[key] || 0)) * 1.08 || 1, bw = 316 / N; let svg = "", pts = [];
     const ratio = r => { const a = useF ? r.fa : r.avg, v = r[key]; return a && v > 0 ? v / a - 1 : null; };
     win.forEach((r, i) => { const hh = (r[key] || 0) / mx * 62, pp = ratio(r), col = pp == null ? "#3a3f4b" : pp >= 0.15 ? "#ffb74d" : pp <= -0.15 ? "#6ea0ff" : "#4a505c";
-      svg += `<rect x="${(i * bw + 0.6).toFixed(1)}" y="${(66 - hh).toFixed(1)}" width="${(bw - 1.2).toFixed(1)}" height="${hh.toFixed(1)}" fill="${col}" rx="1"/>`;
+      svg += `<rect data-d="${r.d}" x="${(i * bw + 0.6).toFixed(1)}" y="${(66 - hh).toFixed(1)}" width="${(bw - 1.2).toFixed(1)}" height="${hh.toFixed(1)}" fill="${col}" rx="1"/>`;
       if(r[akey]) pts.push(`${(i * bw + bw / 2).toFixed(1)},${(66 - r[akey] / mx * 62).toFixed(1)}`); });
     $("tsp").innerHTML = svg + (pts.length > 1 ? `<polyline points="${pts.join(" ")}" fill="none" stroke="#d1d4dc" stroke-width="1.2" stroke-dasharray="3 2"/>` : "");
     $("tcaptxt").textContent = useF ? "60 days · % of float · line = 20D avg" : "60 days · line = 20D avg";
     $("tm1").classList.toggle("on", !useF); $("tm2").classList.toggle("on", useF);
+    focusRow(false);
     $("tstat").textContent = `${R.length} trading days · % vs the stock's own previous 20-day average · latest ${L.d}` + (D.float > 0 ? ` · float ${fx(D.float)} shares (${D.how || "Moomoo outstanding shares"}, current)` : "");
   }
   async function load(force){
